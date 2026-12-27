@@ -170,6 +170,20 @@
     .topbar-brand { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.025); cursor: pointer; }
     .topbar-brand-mark, .topbar-logo { width: 26px; height: 26px; border-radius: 8px; object-fit: cover; }
     .topbar-brand-mark { display: grid; place-items: center; color: white; background: linear-gradient(135deg,#8d68ff,#5b46d8 55%,#36b9cf); }
+
+    .library-modal { width: min(860px, calc(100vw - 32px)); }
+    .library-toolbar { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+    .library-search { flex: 1; min-width: 220px; }
+    .library-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+    .library-filter { border: 1px solid var(--line); border-radius: 999px; background: rgba(255,255,255,.02); color: var(--muted); padding: 7px 11px; font-size: 10px; font-weight: 700; cursor: pointer; }
+    .library-filter.active, .library-filter:hover { border-color: rgba(141,104,255,.5); color: var(--text); background: rgba(141,104,255,.12); }
+    .library-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+    .library-card { text-align: left; border: 1px solid var(--line); border-radius: 13px; background: rgba(255,255,255,.018); color: var(--text); padding: 14px; cursor: pointer; transition: transform 150ms ease, border-color 150ms ease, background 150ms ease; }
+    .library-card:hover { transform: translateY(-2px); border-color: rgba(141,104,255,.45); background: rgba(141,104,255,.07); }
+    .library-card small { display: block; margin-bottom: 6px; color: var(--accent-2, #b8a7ff); font-size: 9px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; }
+    .library-card strong { display: block; font-size: 12px; }
+    .library-card p { margin: 6px 0 0; color: var(--muted); font-size: 10px; line-height: 1.55; }
+    @media (max-width: 640px) { .library-grid { grid-template-columns: 1fr; } }
     .logo-settings { display: flex; align-items: center; gap: 14px; margin-top: 16px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255,255,255,.018); }
     .logo-preview { display: grid; place-items: center; width: 58px; height: 58px; flex: 0 0 auto; border: 1px dashed var(--line); border-radius: 14px; overflow: hidden; color: var(--muted); }
     .logo-preview img { width: 100%; height: 100%; object-fit: cover; }
@@ -735,6 +749,12 @@
     .plan-box ul { display: grid; gap: 7px; margin: 14px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 10px; }
     .plan-box li { display: flex; align-items: center; gap: 7px; }
     .plan-box li .icon { width: 13px; height: 13px; color: var(--success); }
+
+    .plan-box { cursor: pointer; transition: border-color 150ms ease, background 150ms ease, transform 150ms ease; }
+    .plan-box:hover { transform: translateY(-2px); }
+    .plan-box.selected { border-color: rgba(141,104,255,.7); background: rgba(141,104,255,.1); box-shadow: 0 0 0 1px rgba(141,104,255,.25); }
+    .plan-box .plan-cta { margin-top: 12px; font-size: 10px; font-weight: 800; color: var(--accent-2, #b8a7ff); }
+    .selected-plan-summary { margin: 12px 0 18px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 11px; color: var(--text-soft); font-size: 10px; background: rgba(255,255,255,.02); }
     .pro-section-title { margin: 22px 0 10px; font-size: 12px; font-weight: 750; }
     .upi-box { padding: 16px; border: 1px solid rgba(86,217,232,.2); border-radius: 14px; background: rgba(86,217,232,.045); }
     .upi-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -1067,7 +1087,7 @@
         <div class="topbar-actions">
           <button class="icon-button" id="themeButton" aria-label="Switch theme" title="Switch theme"><svg class="icon"><use href="#i-sun"></use></svg></button>
           <button class="icon-button" id="shareButton" aria-label="Share chat" title="Share chat"><svg class="icon"><use href="#i-share"></use></svg></button>
-          <div class="avatar" title="Creator account">YOU</div>
+          <div class="avatar" title="Creator account">NS</div>
         </div>
       </header>
 
@@ -1157,28 +1177,9 @@
         <p>Pay manually with UPI, submit your transaction reference, and activate Pro after verification.</p>
       </div>
       <div class="pro-modal-body">
-        <div class="plan-compare">
-          <div class="plan-box">
-            <h3>Free</h3>
-            <div class="plan-price">₹0 <small>/ forever</small></div>
-            <ul>
-              <li><svg class="icon"><use href="#i-check"></use></svg> 50 messages per day</li>
-              <li><svg class="icon"><use href="#i-check"></use></svg> Gemini 3.1 Flash-Lite</li>
-              <li><svg class="icon"><use href="#i-check"></use></svg> Standard response speed</li>
-              <li><svg class="icon"><use href="#i-check"></use></svg> 1 Video Studio video per day</li>
-            </ul>
-          </div>
-          <div class="plan-box pro">
-            <h3>Pro</h3>
-            <div class="plan-price">₹<span id="proPrice">100</span> <small>/ <span id="proDays">30</span> days</small></div>
-            <ul>
-              <li><svg class="icon"><use href="#i-check"></use></svg> 1,000 messages per day</li>
-              <li><svg class="icon"><use href="#i-check"></use></svg> Gemini, GPT, Claude, and Grok</li>
-              <li><svg class="icon"><use href="#i-check"></use></svg> 30 Video Studio videos per day</li>
-              <li><svg class="icon"><use href="#i-check"></use></svg> Longer chats and priority access</li>
-            </ul>
-          </div>
-        </div>
+        <p class="pro-help" style="margin:0 0 14px">Free includes 50 messages/day, Gemini, 1 video/day, and 1 free API request.</p>
+        <div class="plan-compare" id="planCards"></div>
+        <div class="selected-plan-summary" id="selectedPlanSummary">Selected: Pro · ₹100 / 30 days · 100,000 API credits</div>
 
         <div class="pro-section-title" id="upiSectionTitle">1. Pay with UPI</div>
         <div class="upi-box" id="upiBox">
@@ -1199,14 +1200,30 @@
           <button class="pro-submit" type="submit">Submit for verification</button>
         </form>
         <div class="pro-status" id="proRequestStatus"></div>
-        <div class="pro-status show" id="freeProMessage">Pro is currently free. Contact the owner to get a Pro activation key.</div>
+        <div class="pro-status show" id="freeProMessage">Pro is currently free. Contact the owner to get a Plan activation key.</div>
 
-        <div class="pro-divider">Already have a Pro key?</div>
+        <div class="pro-divider">Already have an activation key?</div>
         <form class="activate-form" id="proActivateForm">
-          <div class="field"><label for="proKeyInput">Pro activation key</label><input id="proKeyInput" type="text" placeholder="NEXIS-XXXXXXXXXXXX" required /></div>
-          <button class="pro-submit" type="submit">Activate Pro</button>
+          <div class="field"><label for="proKeyInput">Plan activation key</label><input id="proKeyInput" type="text" placeholder="NEXIS-XXXXXXXXXXXX" required /></div>
+          <button class="pro-submit" type="submit">Activate plan</button>
         </form>
         <p class="pro-help">After you submit your UTR, the owner verifies the payment and sends you a Pro key. Enter that key here to unlock Pro on this browser.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="libraryModal" hidden>
+    <div class="pro-modal library-modal" role="dialog" aria-modal="true" aria-labelledby="libraryModalTitle">
+      <div class="pro-modal-head">
+        <button class="icon-button pro-modal-close" id="closeLibraryButton" aria-label="Close prompt library"><svg class="icon"><use href="#i-close"></use></svg></button>
+        <div class="pro-modal-eyebrow"><svg class="icon"><use href="#i-library"></use></svg> Prompt library</div>
+        <h2 id="libraryModalTitle">Start with a great prompt.</h2>
+        <p>Choose a ready-to-use prompt for chat, coding, learning, marketing, or Video Studio.</p>
+      </div>
+      <div class="pro-modal-body">
+        <div class="library-toolbar"><input class="library-search" id="librarySearch" type="search" placeholder="Search prompts…" /></div>
+        <div class="library-filters" id="libraryFilters"></div>
+        <div class="library-grid" id="libraryGrid"></div>
       </div>
     </div>
   </div>
@@ -1217,22 +1234,23 @@
         <button class="icon-button pro-modal-close" id="closeVideoButton" aria-label="Close Video Studio"><svg class="icon"><use href="#i-close"></use></svg></button>
         <div class="pro-modal-eyebrow"><svg class="icon"><use href="#i-video"></use></svg> Nexis AI Video Studio</div>
         <h2 id="videoModalTitle">Turn an idea into a video.</h2>
-        <p>Generate short cinematic clips with Gemini Omni Flash. Free: 1 video per day. Pro: 30 videos per day. Owner: unlimited. Gemini API billing is required for video generation.</p>
+        <p>Create videos from 5 to 60 minutes. Free uses 360p. Pro and Owner unlock 720p through 8K. Owner has lifetime unlimited creations. Long-form and 8K availability depends on the connected video provider.</p>
       </div>
       <div class="pro-modal-body">
         <form id="videoForm">
           <div class="video-grid">
             <div class="field"><label for="videoPrompt">Video prompt</label><textarea id="videoPrompt" rows="4" maxlength="2000" placeholder="A cinematic drone shot over a neon city at night, rain, smooth camera movement…" required></textarea></div>
             <div class="field"><label for="videoAspect">Aspect ratio</label><select id="videoAspect"><option value="16:9">16:9 · Landscape</option><option value="9:16">9:16 · Portrait</option></select></div>
-            <div class="field"><label for="videoResolution">Resolution</label><select id="videoResolution"><option value="720p">720p</option><option value="1080p">1080p</option></select></div>
+            <div class="field"><label for="videoResolution">Resolution</label><select id="videoResolution"><option value="360p">360p · Free</option><option value="720p">720p · Pro</option><option value="1080p">1080p · Pro</option><option value="1440p">1440p · Pro</option><option value="2K">2K · Pro</option><option value="4K">4K · Pro</option><option value="8K">8K · Pro</option></select></div>
           </div>
           <div class="video-grid" style="margin-top:10px;grid-template-columns:.8fr 1.4fr .8fr">
-            <div class="field"><label for="videoDuration">Duration</label><select id="videoDuration"><option value="5">5 seconds</option><option value="8" selected>8 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option></select></div>
+            <div class="field"><label for="videoDuration">Duration</label><select id="videoDuration"><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="40">40 minutes</option><option value="50">50 minutes</option><option value="60">60 minutes</option></select></div>
             <div class="field"><label for="videoModel">Model</label><input id="videoModel" value="Gemini Omni 1.2 Flash" readonly /></div>
             <div class="field"><label>Audio</label><input value="Native audio" readonly /></div>
           </div>
           <div class="video-generate-row">
-            <span class="video-generate-note" id="videoLimitNote">Free: 1 video/day · Pro: 30/day · Owner: unlimited</span>
+            <button class="small-button" id="videoLibraryButton" type="button"><svg class="icon icon-sm"><use href="#i-library"></use></svg> Video prompt library</button>
+            <span class="video-generate-note" id="videoLimitNote">Free: 1 video/day · Pro: 30/day · Owner: lifetime unlimited</span>
             <button class="pro-submit" id="videoSubmit" type="submit">Generate video</button>
           </div>
           <div class="pro-status" id="videoStatus"></div>
@@ -1307,7 +1325,8 @@
         <button class="icon-button pro-modal-close" id="closeApiButton" aria-label="Close Owner API"><svg class="icon"><use href="#i-close"></use></svg></button>
         <div class="pro-modal-eyebrow"><svg class="icon"><use href="#i-code"></use></svg> Nexis AI API</div>
         <h2 id="apiModalTitle">Build with the Nexis AI API.</h2>
-        <p>Every signed-in account can create an API key. The first API request is free. Pro billing is required after that. Owner accounts have unlimited API requests with no billing.</p>
+        <p>Every signed-in account can create an API key. The first API request is free. Choose Pro, Super Pro, or Yearly for API credits. Owner accounts have unlimited API tokens with no billing.</p>
+        <div class="selected-plan-summary" id="apiCreditSummary">Free API trial: 1 request</div>
       </div>
       <div class="pro-modal-body">
         <form class="auth-form" id="apiKeyForm">
@@ -1362,10 +1381,33 @@
         videoRemaining: 1,
         usage: 0,
         limit: 50,
+        apiCredits: 0,
+        planLabel: 'Free',
         clientId: '',
         upi: { upiId: '', upiName: '', proPrice: 100, proDays: 30 },
+        plans: {},
+        selectedPlan: 'pro',
+        libraryTarget: 'chat',
+        libraryCategory: 'All',
         videoUrl: ''
       };
+
+      const promptLibrary = [
+        { title: 'Neon city cinematic', category: 'Video', prompt: 'A cinematic drone shot over a neon city at night, rain, smooth camera movement, realistic reflections, dramatic lighting, 24fps film look.' },
+        { title: 'Product showcase', category: 'Video', prompt: 'A premium product showcase video with slow camera orbits, studio lighting, clean background, subtle animations, and polished commercial aesthetics.' },
+        { title: 'Nature documentary', category: 'Video', prompt: 'A breathtaking nature documentary sequence with mountains, oceans, wildlife, golden-hour lighting, smooth transitions, and cinematic narration.' },
+        { title: 'Gaming montage', category: 'Video', prompt: 'An energetic gaming montage with dynamic cuts, neon effects, smooth transitions, upbeat rhythm, and highlight moments.' },
+        { title: 'Social media ad', category: 'Marketing', prompt: 'Write a high-converting social media ad with a strong hook, clear benefits, call to action, and three creative variations.' },
+        { title: 'YouTube script', category: 'Marketing', prompt: 'Create a engaging YouTube script with an intro hook, main points, visuals, and a strong call to action.' },
+        { title: 'Website landing page', category: 'Coding', prompt: 'Build a modern responsive landing page with a hero section, features, pricing, testimonials, and a strong call to action.' },
+        { title: 'Debug my code', category: 'Coding', prompt: 'Review my code, find bugs, explain the root cause, and provide a clean fixed version with comments.' },
+        { title: 'Study plan', category: 'Learning', prompt: 'Create a balanced 7-day study plan with daily goals, practice exercises, breaks, and revision time.' },
+        { title: 'Explain simply', category: 'Learning', prompt: 'Explain this topic to a complete beginner using simple language, examples, and a short summary.' },
+        { title: 'Professional email', category: 'Writing', prompt: 'Write a professional email asking for a project deadline extension with a polite tone and clear reasoning.' },
+        { title: 'Blog article', category: 'Writing', prompt: 'Write a well-structured blog article with an engaging introduction, clear sections, practical tips, and a conclusion.' },
+        { title: 'Daily planner', category: 'Productivity', prompt: 'Create a balanced daily planner for studying, gaming, work, exercise, and relaxation.' },
+        { title: 'Business idea', category: 'Business', prompt: 'Generate 10 practical business ideas with target audience, startup cost, revenue model, and first steps.' }
+      ];
 
       const els = {
         sidebar: $('#sidebar'),
@@ -1388,6 +1430,11 @@
         clearHistoryButton: $('#clearHistoryButton'),
         searchButton: $('#searchButton'),
         libraryButton: $('#libraryButton'),
+        libraryModal: $('#libraryModal'),
+        closeLibraryButton: $('#closeLibraryButton'),
+        librarySearch: $('#librarySearch'),
+        libraryFilters: $('#libraryFilters'),
+        libraryGrid: $('#libraryGrid'),
         videoButton: $('#videoButton'),
         upgradeButton: $('#upgradeButton'),
         profileButton: $('#profileButton'),
@@ -1423,8 +1470,8 @@
         usageLimit: $('#usageLimit'),
         usageBar: $('#usageBar'),
         usagePercent: $('#usagePercent'),
-        proPrice: $('#proPrice'),
-        proDays: $('#proDays'),
+        planCards: $('#planCards'),
+        selectedPlanSummary: $('#selectedPlanSummary'),
         upiId: $('#upiId'),
         copyUpiButton: $('#copyUpiButton'),
         upiPayLink: $('#upiPayLink'),
@@ -1440,6 +1487,7 @@
         videoPrompt: $('#videoPrompt'),
         videoAspect: $('#videoAspect'),
         videoDuration: $('#videoDuration'),
+        videoLibraryButton: $('#videoLibraryButton'),
         videoResolution: $('#videoResolution'),
         videoSubmit: $('#videoSubmit'),
         videoStatus: $('#videoStatus'),
@@ -1472,7 +1520,8 @@
         newApiKeyBox: $('#newApiKeyBox'),
         newApiKeyValue: $('#newApiKeyValue'),
         copyApiKeyButton: $('#copyApiKeyButton'),
-        apiKeyList: $('#apiKeyList')
+        apiKeyList: $('#apiKeyList'),
+        apiCreditSummary: $('#apiCreditSummary')
       };
 
       let toastTimer;
@@ -1512,28 +1561,47 @@
         const percent = state.limit ? Math.min(100, Math.round((state.usage / state.limit) * 100)) : 0;
         els.usagePercent.textContent = `${percent}%`;
         els.usageBar.style.width = `${percent}%`;
-        els.profilePlan.textContent = state.plan === 'owner' ? 'Owner · Lifetime Pro' : (state.pro ? 'Pro plan' : 'Free plan');
+        els.profilePlan.textContent = state.plan === 'owner' ? 'Owner · Lifetime Pro' : (state.pro ? `${state.planLabel || 'Pro'} plan` : 'Free plan');
+        els.apiCreditSummary.textContent = state.plan === 'owner'
+          ? 'Owner Gmail: unlimited API tokens'
+          : (state.plan === 'free' ? 'Free API trial: 1 request per account' : `API credit balance: ${Number(state.apiCredits || 0).toLocaleString()} tokens`);
+        if (state.plan === 'owner' && !state.account) {
+          els.profileName.textContent = 'Owner';
+          els.profileAvatar.textContent = 'NS';
+        }
         if (state.plan === 'owner') {
           els.proCardTitle.innerHTML = '<svg class="icon icon-sm"><use href="#i-crown"></use></svg> Owner Access Active';
-          els.proCardText.textContent = 'Lifetime Owner Pro is active with your private owner key.';
-          $('#upgradeButton').textContent = 'Owner Pro';
+          els.proCardText.textContent = 'Owner access is active from your signed-in account. No key needed.';
+          $('#upgradeButton').textContent = 'Owner Active ✓';
+          $('#upgradeButton').disabled = true;
         } else if (state.pro) {
           els.proCardTitle.innerHTML = '<svg class="icon icon-sm"><use href="#i-crown"></use></svg> Nexis AI Pro Active';
           els.proCardText.textContent = 'Pro is active on this browser. Enjoy all models and higher limits.';
           $('#upgradeButton').textContent = 'Manage Pro';
+          $('#upgradeButton').disabled = false;
         } else {
           els.proCardTitle.innerHTML = '<svg class="icon icon-sm"><use href="#i-crown"></use></svg> Unlock Nexis AI Pro';
           els.proCardText.textContent = 'More powerful models, longer chats, and priority creativity.';
           $('#upgradeButton').textContent = 'Explore Pro';
+          $('#upgradeButton').disabled = false;
         }
         updateProfileUI();
         updateVideoLimitUI();
+        updateVideoOptionsForPlan();
+      }
+
+      function updateVideoOptionsForPlan() {
+        const free = state.plan === 'free';
+        [...els.videoResolution.options].forEach(option => {
+          option.disabled = free && option.value !== '360p';
+        });
+        if (free && els.videoResolution.value !== '360p') els.videoResolution.value = '360p';
       }
 
       function updateVideoLimitUI() {
         if (state.plan === 'owner') {
-          els.videoLimitNote.textContent = 'Owner: unlimited videos · 5 per minute safety limit';
-        } else if (state.plan === 'pro') {
+          els.videoLimitNote.textContent = 'Owner: lifetime unlimited creations · 5 per minute safety limit';
+        } else if (state.pro) {
           els.videoLimitNote.textContent = `Pro: ${state.videoRemaining ?? 30} of 30 videos left today`;
         } else {
           els.videoLimitNote.textContent = `Free: ${state.videoRemaining ?? 1} of 1 video left today`;
@@ -1547,7 +1615,14 @@
           const name = state.account.email.split('@')[0];
           els.profileName.textContent = name;
           els.profileAvatar.textContent = name.slice(0, 1).toUpperCase();
-          els.profilePlan.textContent = state.plan === 'owner' ? 'Owner · Lifetime Pro' : (state.pro ? 'Pro plan' : 'Free plan');
+          els.profilePlan.textContent = state.plan === 'owner' ? 'Owner · Lifetime Pro' : (state.pro ? `${state.planLabel || 'Pro'} plan` : 'Free plan');
+        els.apiCreditSummary.textContent = state.plan === 'owner'
+          ? 'Owner Gmail: unlimited API tokens'
+          : (state.plan === 'free' ? 'Free API trial: 1 request per account' : `API credit balance: ${Number(state.apiCredits || 0).toLocaleString()} tokens`);
+        if (state.plan === 'owner' && !state.account) {
+          els.profileName.textContent = 'Owner';
+          els.profileAvatar.textContent = 'NS';
+        }
         } else {
           els.profileName.textContent = 'Sign in';
           els.profileAvatar.textContent = 'YOU';
@@ -1676,6 +1751,8 @@
           state.account = data.account || null;
           state.usage = Number(data.usage || 0);
           state.limit = Number(data.limit || 50);
+          state.apiCredits = data.apiCredits === null ? null : Number(data.apiCredits || 0);
+          state.planLabel = String(data.planLabel || (state.pro ? 'Pro' : 'Free'));
           state.videoUsage = Number(data.videoUsage || 0);
           state.videoLimit = data.videoLimit === null ? null : Number(data.videoLimit ?? 1);
           state.videoRemaining = data.videoRemaining === null ? null : Number(data.videoRemaining ?? 1);
@@ -1699,25 +1776,67 @@
             proPrice: Number(data.proPrice ?? 100),
             proDays: Number(data.proDays || 30)
           };
-          els.proPrice.textContent = String(state.upi.proPrice);
-          const isFree = state.upi.proPrice <= 0;
-          $('#upiSectionTitle').style.display = isFree ? 'none' : '';
-          $('#upiBox').style.display = isFree ? 'none' : '';
-          $('#utrSectionTitle').style.display = isFree ? 'none' : '';
-          els.proRequestForm.style.display = isFree ? 'none' : '';
-          $('#freeProMessage').style.display = isFree ? 'block' : 'none';
-          els.proDays.textContent = String(state.upi.proDays);
-          if (state.upi.upiId) {
-            els.upiId.textContent = state.upi.upiId;
-            const uri = `upi://pay?pa=${encodeURIComponent(state.upi.upiId)}&pn=${encodeURIComponent(state.upi.upiName || 'Nexis AI')}&am=${state.upi.proPrice}&cu=INR&tn=${encodeURIComponent('Nexis AI Pro')}`;
-            els.upiPayLink.href = uri;
-            els.upiPayLink.removeAttribute('aria-disabled');
-          } else {
-            els.upiId.textContent = 'UPI ID not configured';
-            els.upiPayLink.href = '#';
-            els.upiPayLink.setAttribute('aria-disabled', 'true');
-          }
+          state.plans = data.plans && typeof data.plans === 'object' ? data.plans : {
+            pro: { label: 'Pro', price: 100, days: 30, credits: 100000 },
+            superpro: { label: 'Super Pro', price: 250, days: 30, credits: 500000 },
+            yearly: { label: 'Yearly', price: 999, days: 365, credits: 5000000 }
+          };
+          if (!state.plans[state.selectedPlan]) state.selectedPlan = 'pro';
+          renderPlanCards();
+          updateSelectedPlan();
         } catch (_) {}
+      }
+
+      function renderPlanCards() {
+        els.planCards.innerHTML = '';
+        Object.entries(state.plans).forEach(([id, plan]) => {
+          const box = document.createElement('div');
+          box.className = `plan-box${id === state.selectedPlan ? ' selected pro' : ''}`;
+          box.dataset.plan = id;
+          box.innerHTML = `<h3></h3><div class="plan-price">₹<span></span> <small>/ <span></span> days</small></div><ul><li>✓ All Pro models</li><li>✓ Higher Video Studio access</li><li>✓ <span class="plan-credits"></span> API credits</li></ul><div class="plan-cta">${id === state.selectedPlan ? 'Selected' : 'Choose plan'}</div>`;
+          box.querySelector('h3').textContent = plan.label || id;
+          box.querySelector('.plan-price span').textContent = String(plan.price ?? 0);
+          box.querySelector('.plan-price small span').textContent = String(plan.days ?? 30);
+          box.querySelector('.plan-credits').textContent = Number(plan.credits || 0).toLocaleString();
+          box.addEventListener('click', () => selectPlan(id));
+          els.planCards.appendChild(box);
+        });
+      }
+
+      function selectPlan(id) {
+        if (!state.plans[id]) return;
+        state.selectedPlan = id;
+        $$('#planCards .plan-box').forEach(box => {
+          const selected = box.dataset.plan === id;
+          box.classList.toggle('selected', selected);
+          box.classList.toggle('pro', selected);
+          box.querySelector('.plan-cta').textContent = selected ? 'Selected' : 'Choose plan';
+        });
+        updateSelectedPlan();
+      }
+
+      function updateSelectedPlan() {
+        const plan = state.plans[state.selectedPlan] || state.plans.pro;
+        if (!plan) return;
+        state.upi.proPrice = Number(plan.price || 0);
+        state.upi.proDays = Number(plan.days || 30);
+        els.selectedPlanSummary.textContent = `Selected: ${plan.label || state.selectedPlan} · ₹${state.upi.proPrice} / ${state.upi.proDays} days · ${Number(plan.credits || 0).toLocaleString()} API credits`;
+        const isFree = state.upi.proPrice <= 0;
+        $('#upiSectionTitle').style.display = isFree ? 'none' : '';
+        $('#upiBox').style.display = isFree ? 'none' : '';
+        $('#utrSectionTitle').style.display = isFree ? 'none' : '';
+        els.proRequestForm.style.display = isFree ? 'none' : '';
+        $('#freeProMessage').style.display = isFree ? 'block' : 'none';
+        if (state.upi.upiId) {
+          els.upiId.textContent = state.upi.upiId;
+          const uri = `upi://pay?pa=${encodeURIComponent(state.upi.upiId)}&pn=${encodeURIComponent(state.upi.upiName || 'Nexis AI')}&am=${state.upi.proPrice}&cu=INR&tn=${encodeURIComponent(`Nexis AI ${plan.label || 'Pro'}`)}`;
+          els.upiPayLink.href = uri;
+          els.upiPayLink.removeAttribute('aria-disabled');
+        } else {
+          els.upiId.textContent = 'UPI ID not configured';
+          els.upiPayLink.href = '#';
+          els.upiPayLink.setAttribute('aria-disabled', 'true');
+        }
       }
 
       function openProModal() {
@@ -1729,8 +1848,87 @@
         els.proModal.hidden = true;
       }
 
+      function openLibrary(target = 'chat', category = 'All') {
+        state.libraryTarget = target;
+        state.libraryCategory = category;
+        els.librarySearch.value = '';
+        closeSidebar();
+        renderLibraryFilters();
+        renderLibrary();
+        els.libraryModal.hidden = false;
+        requestAnimationFrame(() => els.librarySearch.focus());
+      }
+
+      function closeLibrary() {
+        els.libraryModal.hidden = true;
+      }
+
+      function renderLibraryFilters() {
+        const categories = ['All', ...new Set(promptLibrary.map(item => item.category))];
+        els.libraryFilters.innerHTML = '';
+        categories.forEach(category => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = `library-filter${category === state.libraryCategory ? ' active' : ''}`;
+          button.textContent = category;
+          button.addEventListener('click', () => {
+            state.libraryCategory = category;
+            renderLibraryFilters();
+            renderLibrary();
+          });
+          els.libraryFilters.appendChild(button);
+        });
+      }
+
+      function renderLibrary() {
+        const query = els.librarySearch.value.trim().toLowerCase();
+        const items = promptLibrary.filter(item => {
+          const categoryMatch = state.libraryCategory === 'All' || item.category === state.libraryCategory;
+          const searchMatch = !query || `${item.title} ${item.prompt} ${item.category}`.toLowerCase().includes(query);
+          return categoryMatch && searchMatch;
+        });
+        els.libraryGrid.innerHTML = '';
+        if (!items.length) {
+          const empty = document.createElement('div');
+          empty.className = 'pro-help';
+          empty.textContent = 'No prompts found. Try another search.';
+          els.libraryGrid.appendChild(empty);
+          return;
+        }
+        items.forEach(item => {
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'library-card';
+          const category = document.createElement('small');
+          category.textContent = item.category;
+          const title = document.createElement('strong');
+          title.textContent = item.title;
+          const text = document.createElement('p');
+          text.textContent = item.prompt;
+          card.append(category, title, text);
+          card.addEventListener('click', () => useLibraryPrompt(item));
+          els.libraryGrid.appendChild(card);
+        });
+      }
+
+      function useLibraryPrompt(item) {
+        if (state.libraryTarget === 'video') {
+          els.videoPrompt.value = item.prompt;
+          closeLibrary();
+          els.videoModal.hidden = false;
+          requestAnimationFrame(() => els.videoPrompt.focus());
+          toast('Video prompt loaded');
+        } else {
+          els.promptInput.value = item.prompt;
+          closeLibrary();
+          requestAnimationFrame(() => els.promptInput.focus());
+          toast('Prompt loaded');
+        }
+      }
+
       function openVideoModal() {
         closeSidebar();
+        updateVideoOptionsForPlan();
         els.videoModal.hidden = false;
         requestAnimationFrame(() => els.videoPrompt.focus());
       }
@@ -2202,13 +2400,17 @@
       });
 
       els.searchButton.addEventListener('click', openSearch);
-      els.libraryButton.addEventListener('click', () => {
-        closeSidebar();
-        toast('Prompt library: choose a starter card to begin');
-        els.welcome.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      });
+      els.libraryButton.addEventListener('click', () => openLibrary('chat'));
+      els.closeLibraryButton.addEventListener('click', closeLibrary);
+      els.libraryModal.addEventListener('click', event => { if (event.target === els.libraryModal) closeLibrary(); });
+      els.librarySearch.addEventListener('input', renderLibrary);
+      els.videoLibraryButton.addEventListener('click', () => openLibrary('video', 'Video'));
       els.videoButton.addEventListener('click', openVideoModal);
-      els.upgradeButton.addEventListener('click', () => { loadProConfig(); openProModal(); });
+      els.upgradeButton.addEventListener('click', () => {
+        if (state.plan === 'owner') { toast('Owner access is already active'); return; }
+        loadProConfig();
+        openProModal();
+      });
       els.profileButton.addEventListener('click', openAccountModal);
       els.closeAuthButton.addEventListener('click', closeAuthModal);
       els.authModal.addEventListener('click', event => { if (event.target === els.authModal) closeAuthModal(); });
@@ -2254,7 +2456,7 @@
           const response = await fetch('/api/pro/request', {
             method: 'POST',
             headers: apiHeaders(true),
-            body: JSON.stringify({ email, utr })
+            body: JSON.stringify({ email, utr, plan: state.selectedPlan })
           });
           const data = await response.json().catch(() => ({}));
           if (!response.ok) throw new Error(data.error || 'Could not submit the payment request.');
@@ -2398,7 +2600,7 @@
             body: JSON.stringify({
               prompt,
               aspectRatio: els.videoAspect.value,
-              duration: Number(els.videoDuration.value),
+              durationMinutes: Number(els.videoDuration.value),
               resolution: els.videoResolution.value
             })
           });
@@ -2495,6 +2697,7 @@
           closeAuthModal();
           closeAccountModal();
           closeApiModal();
+          closeLibrary();
           closeSidebar();
           els.modelMenu.hidden = true;
           els.modelButton.setAttribute('aria-expanded', 'false');

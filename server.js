@@ -41,7 +41,7 @@ const REQUEST_WINDOW_MS = 60 * 1000;
 const MAX_REQUESTS_PER_WINDOW = 20;
 const MAX_VIDEO_REQUESTS_PER_WINDOW = 5;
 const MAX_API_REQUESTS_PER_WINDOW = 120;
-const VIDEO_TIMEOUT_MS = 240000;
+const VIDEO_TIMEOUT_MS = 30 * 60 * 1000;
 const SESSION_DAYS = 30;
 const OWNER_NAME = String(process.env.OWNER_NAME || 'N. Sudhan').trim() || 'N. Sudhan';
 
@@ -108,6 +108,11 @@ const BRANDING_FILE = path.join(DATA_DIR, 'branding.json');
 const PRO_MODELS = new Set(['nexis-ai', 'gpt-6.3-astra', 'claude-fable-5-2', 'grok-4.7', 'uncensored-ai']);
 const FREE_DAILY_LIMIT = 50;
 const PRO_DAILY_LIMIT = 1000;
+const PLANS = {
+  pro: { label: 'Pro', price: Number(process.env.PRO_PRICE ?? 100), days: Number(process.env.PRO_DAYS ?? 30), credits: Number(process.env.PRO_API_CREDITS ?? 100000) },
+  superpro: { label: 'Super Pro', price: Number(process.env.SUPERPRO_PRICE ?? 250), days: Number(process.env.SUPERPRO_DAYS ?? 30), credits: Number(process.env.SUPERPRO_API_CREDITS ?? 500000) },
+  yearly: { label: 'Yearly', price: Number(process.env.YEARLY_PRICE ?? 999), days: Number(process.env.YEARLY_DAYS ?? 365), credits: Number(process.env.YEARLY_API_CREDITS ?? 5000000) }
+};
 const FREE_VIDEO_DAILY_LIMIT = 1;
 const PRO_VIDEO_DAILY_LIMIT = 30;
 
@@ -264,7 +269,7 @@ function authenticateApiKey(req) {
   const ownerEmail = String(process.env.OWNER_EMAIL || '').trim().toLowerCase();
   const plan = account.plan === 'owner' || (ownerEmail && account.email === ownerEmail)
     ? 'owner'
-    : (account.plan === 'pro' && Number(account.proExpiresAt || 0) > Date.now() ? 'pro' : 'free');
+    : (PLANS[account.plan] && Number(account.proExpiresAt || 0) > Date.now() ? account.plan : 'free');
   return { record, account, plan };
 }
 
@@ -342,7 +347,7 @@ function incrementVideoUsage(clientId) {
 
 function getVideoLimit(plan) {
   if (plan === 'owner') return null;
-  if (plan === 'pro') return PRO_VIDEO_DAILY_LIMIT;
+  if (PLANS[plan]) return PRO_VIDEO_DAILY_LIMIT;
   return FREE_VIDEO_DAILY_LIMIT;
 }
 
@@ -352,10 +357,10 @@ function getSession(req) {
   const account = getAccountSession(req);
   const ownerEmail = String(process.env.OWNER_EMAIL || '').trim().toLowerCase();
   const accountIsOwner = Boolean(account && ownerEmail && account.email === ownerEmail);
-  const accountIsPro = Boolean(account && account.plan === 'pro' && Number(account.proExpiresAt || 0) > Date.now());
+  const accountIsPaid = Boolean(account && PLANS[account.plan] && Number(account.proExpiresAt || 0) > Date.now());
   const plan = record?.plan === 'owner' || accountIsOwner || account?.plan === 'owner'
     ? 'owner'
-    : (record || accountIsPro ? 'pro' : 'free');
+    : (record ? (PLANS[record.plan] ? record.plan : 'pro') : (accountIsPaid ? account.plan : 'free'));
   const pro = plan !== 'free';
   const clientId = getClientId(req);
   const usage = getUsage(clientId);
@@ -371,8 +376,21 @@ function getSession(req) {
     remaining: Math.max(0, limit - usage),
     videoUsage,
     videoLimit,
-    videoRemaining: videoLimit === null ? null : Math.max(0, videoLimit - videoUsage)
+    videoRemaining: videoLimit === null ? null : Math.max(0, videoLimit - videoUsage),
+    apiCredits: plan === 'owner' ? null : Number(account?.apiCredits || 0),
+    apiUnlimited: plan === 'owner',
+    planLabel: plan === 'owner' ? 'Owner' : (PLANS[plan]?.label || 'Free')
   };
+}
+
+function getOwnershipReply(messages) {
+  const lastUser = [...messages].reverse().find(message => message.role === 'user');
+  if (!lastUser) return null;
+  const text = String(lastUser.content || '').toLowerCase();
+  const asksOwner = /\b(who|whom)\b.*\b(owns?|owned|owner|created|made|developed|operates?)\b|\bownership\b|\bowner of\b/.test(text);
+  const refersToNexis = /\b(nexis|your|you|u|this|ai)\b/.test(text);
+  if (asksOwner && refersToNexis) return `Nexis AI is owned and operated by **${OWNER_NAME}**.`;
+  return null;
 }
 
 function isValidEmail(email) {
@@ -981,8 +999,9 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, 200, {
       upiId: process.env.UPI_ID || '',
       upiName: process.env.UPI_PAYEE_NAME || '',
-      proPrice: Number(process.env.PRO_PRICE ?? 100),
-      proDays: Number(process.env.PRO_DAYS || 30)
+      proPrice: PLANS.pro.price,
+      proDays: PLANS.pro.days,
+      plans: PLANS
     });
     return;
   }
@@ -1166,8 +1185,9 @@ const server = http.createServer(async (req, res) => {
       const utr = typeof body.utr === 'string' ? body.utr.trim() : '';
       if (!isValidEmail(email)) throw new Error('Enter a valid email address.');
       if (!/^[a-zA-Z0-9]{6,30}$/.test(utr)) throw new Error('Enter a valid UTR / transaction reference number.');
+      const plan = PLANS[body.plan] ? body.plan : 'pro';
       const requests = readDataFile(PRO_REQUESTS_FILE, []);
-      requests.push({ email, utr, status: 'pending', createdAt: new Date().toISOString() });
+      requests.push({ email, utr, plan, amount: PLANS[plan].price, status: 'pending', createdAt: new Date().toISOString() });
       writeDataFile(PRO_REQUESTS_FILE, requests.slice(-500));
       sendJson(res, 200, { ok: true, message: 'Payment request submitted. Pro will be activated after verification.' });
     } catch (error) {
@@ -1185,8 +1205,9 @@ const server = http.createServer(async (req, res) => {
       const account = getAccountSession(req);
       if (account && record) {
         const accounts = readDataFile(ACCOUNTS_FILE, {});
-        account.plan = record.plan === 'owner' ? 'owner' : 'pro';
+        account.plan = record.plan === 'owner' ? 'owner' : (PLANS[record.plan] ? record.plan : 'pro');
         account.proExpiresAt = record.expiresAt || null;
+        account.apiCredits = record.plan === 'owner' ? null : Number(record.credits ?? PLANS[account.plan]?.credits ?? 0);
         accounts[account.email] = account;
         writeDataFile(ACCOUNTS_FILE, accounts);
       }
@@ -1208,7 +1229,7 @@ const server = http.createServer(async (req, res) => {
       const videoLimit = getVideoLimit(session.plan);
       const videoUsage = getVideoUsage(getClientId(req));
       if (videoLimit !== null && videoUsage >= videoLimit) {
-        const message = session.plan === 'pro'
+        const message = session.pro
           ? 'Daily Pro video limit reached. You can generate 30 videos per day.'
           : 'Free plan includes 1 video per day. Upgrade to Pro for 30 videos per day.';
         sendJson(res, 429, { error: message, code: 'VIDEO_LIMIT_REACHED' });
@@ -1219,8 +1240,15 @@ const server = http.createServer(async (req, res) => {
       if (!prompt) throw new Error('Enter a video prompt.');
       if (prompt.length > 2000) throw new Error('Video prompt is too long. Keep it under 2,000 characters.');
       const aspectRatio = ['16:9', '9:16'].includes(body.aspectRatio) ? body.aspectRatio : '16:9';
-      const resolution = ['720p', '1080p'].includes(body.resolution) ? body.resolution : '720p';
-      const duration = Number.isInteger(Number(body.duration)) && Number(body.duration) >= 3 && Number(body.duration) <= 15 ? Number(body.duration) : 8;
+      const allowedResolutions = ['360p', '720p', '1080p', '1440p', '2K', '4K', '8K'];
+      const allowedDurations = [5, 10, 15, 20, 30, 40, 50, 60];
+      const resolution = allowedResolutions.includes(body.resolution) ? body.resolution : '360p';
+      const durationMinutes = allowedDurations.includes(Number(body.durationMinutes)) ? Number(body.durationMinutes) : 5;
+      if (session.plan === 'free' && resolution !== '360p') {
+        sendJson(res, 403, { error: 'Free Video Studio supports 360p. Upgrade to Pro or Owner for higher resolutions.', code: 'PRO_REQUIRED' });
+        return;
+      }
+      const duration = durationMinutes * 60;
       const video = await callGeminiVideo(prompt, { aspectRatio, resolution, duration });
       const nextVideoUsage = incrementVideoUsage(getClientId(req));
       res.writeHead(200, {
@@ -1284,28 +1312,36 @@ const server = http.createServer(async (req, res) => {
       const modelId = typeof body.model === 'string' ? body.model : 'gemini-3.1-flash-lite';
       if (!providers[modelId]) throw new Error('Unsupported model selected.');
       if (auth.plan === 'free' && auth.account.apiTrialUsed) {
-        sendJson(res, 402, { error: { message: 'Free API trial used. Activate Nexis AI Pro to continue using the API.', type: 'billing_required', code: 'BILLING_REQUIRED' } });
-        return;
-      }
-      const apiClientId = `api:${auth.account.email}`;
-      if (auth.plan === 'pro' && getUsage(apiClientId) >= PRO_DAILY_LIMIT) {
-        sendJson(res, 429, { error: { message: 'Daily Pro API limit reached.', type: 'rate_limit_error', code: 'LIMIT_REACHED' } });
+        sendJson(res, 402, { error: { message: 'Free API trial used. Choose Pro, Super Pro, or Yearly to continue.', type: 'billing_required', code: 'BILLING_REQUIRED' } });
         return;
       }
       const messages = validateMessages(body.messages);
       const attachments = validateAttachments(body.attachments);
-      const reply = await callProvider(modelId, messages, attachments);
+      const promptText = messages.map(message => message.content).join(' ');
+      const promptTokens = Math.ceil(promptText.length / 4);
+      const reservedTokens = promptTokens + 1600;
+      if (auth.plan !== 'owner' && auth.plan !== 'free' && Number(auth.account.apiCredits || 0) < reservedTokens) {
+        sendJson(res, 402, { error: { message: 'Not enough API credits. Upgrade or renew your plan.', type: 'billing_required', code: 'CREDITS_REQUIRED' } });
+        return;
+      }
+      const ownershipReply = getOwnershipReply(messages);
+      const reply = ownershipReply || await callProvider(modelId, messages, attachments);
       touchApiKey(auth.record.id);
+      const completionTokens = Math.ceil(reply.length / 4);
+      const totalTokens = promptTokens + completionTokens;
+      let creditsRemaining = null;
       if (auth.plan === 'free') {
         const accounts = readDataFile(ACCOUNTS_FILE, {});
         accounts[auth.account.email] = { ...accounts[auth.account.email], apiTrialUsed: true };
         writeDataFile(ACCOUNTS_FILE, accounts);
-      } else if (auth.plan === 'pro') {
-        incrementUsage(apiClientId);
+      } else if (auth.plan !== 'owner') {
+        const accounts = readDataFile(ACCOUNTS_FILE, {});
+        const current = accounts[auth.account.email] || auth.account;
+        const nextCredits = Math.max(0, Number(current.apiCredits || 0) - totalTokens);
+        accounts[auth.account.email] = { ...current, apiCredits: nextCredits };
+        writeDataFile(ACCOUNTS_FILE, accounts);
+        creditsRemaining = nextCredits;
       }
-      const promptText = messages.map(message => message.content).join(' ');
-      const promptTokens = Math.ceil(promptText.length / 4);
-      const completionTokens = Math.ceil(reply.length / 4);
       sendJson(res, 200, {
         id: `chatcmpl-${crypto.randomBytes(12).toString('hex')}`,
         object: 'chat.completion',
@@ -1315,8 +1351,9 @@ const server = http.createServer(async (req, res) => {
         usage: {
           prompt_tokens: promptTokens,
           completion_tokens: completionTokens,
-          total_tokens: promptTokens + completionTokens
-        }
+          total_tokens: totalTokens
+        },
+        credits_remaining: creditsRemaining
       });
     } catch (error) {
       const statusCode = error.statusCode || 400;
@@ -1351,7 +1388,8 @@ const server = http.createServer(async (req, res) => {
       }
       const messages = validateMessages(body.messages);
       const attachments = validateAttachments(body.attachments);
-      const reply = await callProvider(modelId, messages, attachments);
+      const ownershipReply = getOwnershipReply(messages);
+      const reply = ownershipReply || await callProvider(modelId, messages, attachments);
       const usage = incrementUsage(getClientId(req));
       sendJson(res, 200, { model: modelId, reply, usage, limit: session.pro ? PRO_DAILY_LIMIT : FREE_DAILY_LIMIT });
     } catch (error) {
