@@ -1,0 +1,2548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#090b13" />
+  <meta name="description" content="Nexis AI — a powerful multi-model AI workspace for writing, learning, coding, and planning." />
+  <title>Nexis AI — Your everyday AI workspace</title>
+  <link id="favicon" rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%238d68ff'/%3E%3Cstop offset='1' stop-color='%2336b9cf'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M18 46V18h7l14 17V18h7v28h-7L25 29v17z' fill='white'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #070910;
+      --bg-soft: #0b0e18;
+      --panel: rgba(17, 21, 34, 0.72);
+      --panel-solid: #111523;
+      --panel-hover: rgba(31, 37, 57, 0.8);
+      --text: #f4f6ff;
+      --text-soft: #c5cadb;
+      --muted: #858ca5;
+      --line: rgba(255, 255, 255, 0.085);
+      --line-strong: rgba(255, 255, 255, 0.15);
+      --accent: #9b7bff;
+      --accent-2: #56d9e8;
+      --accent-3: #f0a7ff;
+      --accent-soft: rgba(155, 123, 255, 0.14);
+      --success: #55d6a2;
+      --danger: #ff7d8d;
+      --shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+      --radius-xl: 26px;
+      --radius-lg: 18px;
+      --radius-md: 14px;
+      --sidebar-width: 264px;
+      --tools-width: 282px;
+    }
+
+    body.light {
+      color-scheme: light;
+      --bg: #eef1f8;
+      --bg-soft: #f7f8fc;
+      --panel: rgba(255, 255, 255, 0.76);
+      --panel-solid: #ffffff;
+      --panel-hover: rgba(239, 241, 250, 0.92);
+      --text: #171a2b;
+      --text-soft: #3f455c;
+      --muted: #737a92;
+      --line: rgba(24, 29, 49, 0.09);
+      --line-strong: rgba(24, 29, 49, 0.16);
+      --accent: #7454e8;
+      --accent-2: #159eaf;
+      --accent-3: #c65bd6;
+      --accent-soft: rgba(116, 84, 232, 0.1);
+      --success: #159b6c;
+      --danger: #d94c64;
+      --shadow: 0 30px 80px rgba(42, 48, 76, 0.16);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 8% 5%, rgba(116, 84, 232, 0.16), transparent 30%),
+        radial-gradient(circle at 94% 92%, rgba(40, 185, 205, 0.12), transparent 32%),
+        var(--bg);
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      transition: background 240ms ease, color 240ms ease;
+    }
+
+    button, textarea, input { font: inherit; }
+    button { color: inherit; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    button { cursor: pointer; }
+    button:disabled { cursor: not-allowed; opacity: 0.55; }
+    ::selection { background: rgba(155, 123, 255, 0.35); color: #fff; }
+
+    .icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
+    .icon-sm { width: 16px; height: 16px; }
+    .icon-lg { width: 24px; height: 24px; }
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+    .ambient {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .ambient::before, .ambient::after {
+      content: "";
+      position: absolute;
+      width: 420px;
+      height: 420px;
+      border-radius: 50%;
+      filter: blur(90px);
+      opacity: 0.18;
+      animation: drift 16s ease-in-out infinite alternate;
+    }
+    .ambient::before { background: #7655ff; top: -180px; left: 12%; }
+    .ambient::after { background: #24c7d9; right: -180px; bottom: -160px; animation-delay: -8s; }
+    @keyframes drift { to { transform: translate3d(40px, 30px, 0) scale(1.08); } }
+
+    .app-shell {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: var(--sidebar-width) minmax(0, 1fr) var(--tools-width);
+      width: calc(100% - 24px);
+      height: calc(100dvh - 24px);
+      margin: 12px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-xl);
+      background: color-mix(in srgb, var(--bg-soft) 88%, transparent);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(24px);
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      padding: 22px 16px 16px;
+      border-right: 1px solid var(--line);
+      background: linear-gradient(180deg, rgba(255,255,255,0.025), transparent 30%);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 0 8px 24px;
+      text-decoration: none;
+      color: var(--text);
+    }
+    .brand-mark {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      color: white;
+      background: linear-gradient(135deg, #8d68ff, #5b46d8 55%, #36b9cf);
+      box-shadow: 0 8px 24px rgba(120, 86, 255, 0.35), inset 0 1px 0 rgba(255,255,255,0.35);
+    }
+    .brand-mark::after {
+      content: "";
+      position: absolute;
+      inset: 1px;
+      border-radius: 11px;
+      border: 1px solid rgba(255,255,255,0.22);
+    }
+    .brand-name { font-size: 20px; font-weight: 720; letter-spacing: -0.6px; }
+    .brand-badge {
+      margin-left: auto;
+      padding: 3px 6px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      color: var(--muted);
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 1.2px;
+    }
+
+
+    .brand-logo { width: 38px; height: 38px; border-radius: 12px; object-fit: cover; box-shadow: 0 8px 24px rgba(120,86,255,.28); }
+    .topbar-brand { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.025); cursor: pointer; }
+    .topbar-brand-mark, .topbar-logo { width: 26px; height: 26px; border-radius: 8px; object-fit: cover; }
+    .topbar-brand-mark { display: grid; place-items: center; color: white; background: linear-gradient(135deg,#8d68ff,#5b46d8 55%,#36b9cf); }
+    .logo-settings { display: flex; align-items: center; gap: 14px; margin-top: 16px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255,255,255,.018); }
+    .logo-preview { display: grid; place-items: center; width: 58px; height: 58px; flex: 0 0 auto; border: 1px dashed var(--line); border-radius: 14px; overflow: hidden; color: var(--muted); }
+    .logo-preview img { width: 100%; height: 100%; object-fit: cover; }
+    .logo-settings-copy { flex: 1; min-width: 0; }
+    .logo-settings-copy strong { font-size: 11px; }
+    .logo-settings-copy p { margin: 4px 0 9px; color: var(--muted); font-size: 9px; line-height: 1.5; }
+    .logo-actions { display: flex; gap: 7px; flex-wrap: wrap; }
+    .new-chat {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      width: 100%;
+      min-height: 44px;
+      border: 1px solid rgba(155, 123, 255, 0.4);
+      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(139, 105, 255, 0.95), rgba(105, 77, 221, 0.95));
+      color: white;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 8px 24px rgba(116, 84, 232, 0.2), inset 0 1px 0 rgba(255,255,255,0.22);
+      transition: transform 160ms ease, filter 160ms ease;
+    }
+    .new-chat:hover { transform: translateY(-1px); filter: brightness(1.06); }
+    .new-chat:active { transform: translateY(0); }
+
+    .side-nav { display: grid; gap: 4px; margin-top: 14px; }
+    .side-link {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      min-height: 40px;
+      padding: 0 11px;
+      border: 0;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      text-align: left;
+      transition: background 160ms ease, color 160ms ease;
+    }
+    .side-link:hover { background: var(--panel-hover); color: var(--text); }
+    .key-hint {
+      margin-left: auto;
+      padding: 2px 5px;
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 600;
+    }
+
+    .side-section { margin-top: 24px; min-height: 0; }
+    .side-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px 9px;
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1.3px;
+      text-transform: uppercase;
+    }
+    .side-label button {
+      display: grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+    }
+    .side-label button:hover { background: var(--panel-hover); color: var(--text); }
+    .chat-history { display: grid; gap: 3px; overflow-y: auto; scrollbar-width: thin; }
+    .history-item {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      width: 100%;
+      min-height: 38px;
+      padding: 0 10px;
+      overflow: hidden;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--text-soft);
+      font-size: 12px;
+      text-align: left;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      transition: background 150ms ease, border-color 150ms ease;
+    }
+    .history-item .icon { color: var(--muted); width: 15px; height: 15px; }
+    .history-item span { overflow: hidden; text-overflow: ellipsis; }
+    .history-item:hover, .history-item.active { background: var(--panel-hover); border-color: var(--line); color: var(--text); }
+
+    .sidebar-bottom { margin-top: auto; display: grid; gap: 12px; }
+    .pro-card {
+      position: relative;
+      overflow: hidden;
+      padding: 15px;
+      border: 1px solid rgba(155, 123, 255, 0.22);
+      border-radius: 14px;
+      background:
+        radial-gradient(circle at 100% 0%, rgba(86, 217, 232, 0.16), transparent 45%),
+        linear-gradient(135deg, rgba(139, 105, 255, 0.16), rgba(255,255,255,0.025));
+    }
+    .pro-card::after {
+      content: "";
+      position: absolute;
+      width: 90px;
+      height: 90px;
+      right: -36px;
+      bottom: -45px;
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 50%;
+      box-shadow: 0 0 0 16px rgba(255,255,255,0.025), 0 0 0 32px rgba(255,255,255,0.018);
+    }
+    .pro-title { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 750; }
+    .pro-title .icon { color: var(--accent-3); }
+    .pro-card p { margin: 7px 0 12px; color: var(--muted); font-size: 11px; line-height: 1.55; }
+    .pro-button {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--line-strong);
+      border-radius: 9px;
+      background: rgba(255,255,255,0.06);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .pro-button:hover { background: rgba(255,255,255,0.1); }
+
+    .profile {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 8px 2px;
+      border-top: 1px solid var(--line);
+    }
+    .avatar {
+      display: grid;
+      place-items: center;
+      width: 34px;
+      height: 34px;
+      flex: 0 0 auto;
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 11px;
+      background: linear-gradient(135deg, #29314d, #171b2b);
+      color: #dce2ff;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+    }
+    body.light .avatar { background: linear-gradient(135deg, #ded9ff, #c7eef2); color: #3d3275; border-color: rgba(0,0,0,0.08); }
+    .profile-info { min-width: 0; }
+    .profile-name { font-size: 12px; font-weight: 700; }
+    .profile-plan { margin-top: 2px; color: var(--muted); font-size: 10px; }
+    .profile-more { margin-left: auto; border: 0; background: transparent; color: var(--muted); padding: 6px; border-radius: 7px; }
+    .profile-more:hover { background: var(--panel-hover); color: var(--text); }
+
+    .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      height: 70px;
+      flex: 0 0 auto;
+      padding: 0 24px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(255,255,255,0.012);
+    }
+    .mobile-menu { display: none; }
+    .icon-button {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--muted);
+      transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+    }
+    .icon-button:hover { background: var(--panel-hover); border-color: var(--line); color: var(--text); }
+
+    .model-wrap { position: relative; }
+    .model-button {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 10px 7px 8px;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      background: var(--panel);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+      backdrop-filter: blur(14px);
+    }
+    .model-button:hover { border-color: var(--line-strong); background: var(--panel-hover); }
+    .model-orb {
+      width: 23px;
+      height: 23px;
+      border-radius: 8px;
+      background: conic-gradient(from 210deg, #8e6cff, #55d9e8, #f0a7ff, #8e6cff);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.25), 0 0 16px rgba(139,105,255,0.25);
+    }
+    .model-button .icon { width: 14px; height: 14px; color: var(--muted); }
+    .model-menu {
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 0;
+      z-index: 30;
+      width: 236px;
+      padding: 6px;
+      border: 1px solid var(--line-strong);
+      border-radius: 14px;
+      background: var(--panel-solid);
+      box-shadow: 0 18px 50px rgba(0,0,0,0.35);
+      transform-origin: top left;
+      animation: pop 140ms ease;
+    }
+    .model-menu[hidden] { display: none; }
+    .model-option {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      width: 100%;
+      padding: 10px;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      text-align: left;
+    }
+    .model-option:hover { background: var(--panel-hover); }
+    .model-option strong { display: block; font-size: 12px; }
+    .model-option small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; line-height: 1.4; }
+    .model-option .check { margin-left: auto; color: var(--accent); opacity: 0; }
+    .model-option.selected .check { opacity: 1; }
+
+    .topbar-spacer { flex: 1; }
+    .connection-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 8px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 650;
+    }
+    .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 16%, transparent); }
+    .topbar-actions { display: flex; align-items: center; gap: 4px; }
+    .topbar .avatar { width: 32px; height: 32px; margin-left: 5px; }
+
+    .chat-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      scroll-behavior: smooth;
+      scrollbar-width: thin;
+      scrollbar-color: var(--line-strong) transparent;
+    }
+    .welcome {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 100%;
+      max-width: 940px;
+      margin: 0 auto;
+      padding: 42px 34px 30px;
+      animation: rise 500ms ease both;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      align-self: flex-start;
+      padding: 6px 10px;
+      border: 1px solid rgba(155,123,255,0.22);
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: color-mix(in srgb, var(--accent) 72%, var(--text));
+      font-size: 10px;
+      font-weight: 750;
+      letter-spacing: 0.3px;
+    }
+    .eyebrow .icon { width: 13px; height: 13px; }
+    .welcome h1 {
+      max-width: 760px;
+      margin: 18px 0 12px;
+      font-size: clamp(36px, 4.5vw, 58px);
+      line-height: 1.04;
+      letter-spacing: -2.6px;
+      font-weight: 720;
+    }
+    .gradient-text {
+      background: linear-gradient(105deg, var(--accent) 5%, var(--accent-3) 52%, var(--accent-2) 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .welcome-subtitle { max-width: 610px; margin: 0; color: var(--muted); font-size: 14px; line-height: 1.7; }
+
+    .prompt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 32px; }
+    .prompt-card {
+      position: relative;
+      display: flex;
+      align-items: flex-start;
+      gap: 13px;
+      min-height: 104px;
+      padding: 17px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: linear-gradient(145deg, rgba(255,255,255,0.045), rgba(255,255,255,0.012));
+      text-align: left;
+      transition: transform 180ms ease, border-color 180ms ease, background 180ms ease;
+    }
+    .prompt-card::after {
+      content: "";
+      position: absolute;
+      width: 100px;
+      height: 100px;
+      right: -55px;
+      top: -55px;
+      border-radius: 50%;
+      background: var(--card-color, var(--accent));
+      filter: blur(38px);
+      opacity: 0.14;
+      transition: opacity 180ms ease;
+    }
+    .prompt-card:hover { transform: translateY(-3px); border-color: var(--line-strong); background: var(--panel-hover); }
+    .prompt-card:hover::after { opacity: 0.24; }
+    .prompt-icon {
+      display: grid;
+      place-items: center;
+      width: 36px;
+      height: 36px;
+      flex: 0 0 auto;
+      border: 1px solid color-mix(in srgb, var(--card-color, var(--accent)) 30%, transparent);
+      border-radius: 11px;
+      background: color-mix(in srgb, var(--card-color, var(--accent)) 12%, transparent);
+      color: var(--card-color, var(--accent));
+    }
+    .prompt-copy { min-width: 0; }
+    .prompt-copy strong { display: block; font-size: 13px; font-weight: 700; }
+    .prompt-copy span { display: block; margin-top: 5px; color: var(--muted); font-size: 11px; line-height: 1.55; }
+    .prompt-arrow { position: absolute; right: 14px; bottom: 13px; color: var(--muted); opacity: 0; transform: translate(-3px, 3px); transition: opacity 160ms ease, transform 160ms ease; }
+    .prompt-card:hover .prompt-arrow { opacity: 1; transform: translate(0,0); }
+
+    .welcome-foot { display: flex; align-items: center; gap: 8px; margin-top: 22px; color: var(--muted); font-size: 10px; }
+    .welcome-foot .icon { width: 13px; height: 13px; }
+
+    .messages { display: none; max-width: 880px; margin: 0 auto; padding: 34px 28px 26px; }
+    .messages.visible { display: block; }
+    .message { display: flex; gap: 13px; margin-bottom: 26px; animation: rise 260ms ease both; }
+    .message.user { flex-direction: row-reverse; }
+    .message-avatar {
+      display: grid;
+      place-items: center;
+      width: 32px;
+      height: 32px;
+      flex: 0 0 auto;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--panel-solid);
+      color: var(--accent);
+    }
+    .message.user .message-avatar { background: linear-gradient(135deg, #29314d, #171b2b); color: #dce2ff; }
+    body.light .message.user .message-avatar { background: linear-gradient(135deg, #ded9ff, #c7eef2); color: #3d3275; }
+    .message-body { min-width: 0; max-width: min(760px, calc(100% - 45px)); }
+    .message.user .message-body { display: flex; justify-content: flex-end; }
+    .message-name { margin: 1px 0 6px; color: var(--muted); font-size: 10px; font-weight: 750; letter-spacing: 0.4px; }
+    .message.user .message-name { text-align: right; }
+    .message-content {
+      color: var(--text-soft);
+      font-size: 13px;
+      line-height: 1.75;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    .message.user .message-content {
+      padding: 11px 15px;
+      border: 1px solid rgba(155,123,255,0.24);
+      border-radius: 15px 4px 15px 15px;
+      background: linear-gradient(135deg, rgba(139,105,255,0.2), rgba(139,105,255,0.08));
+      color: var(--text);
+    }
+    .message-actions { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
+    .message-action {
+      display: grid;
+      place-items: center;
+      width: 27px;
+      height: 27px;
+      padding: 0;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--muted);
+    }
+    .message-action:hover { background: var(--panel-hover); color: var(--text); }
+    .message-action .icon { width: 14px; height: 14px; }
+    .typing-content { display: flex; align-items: center; gap: 5px; height: 24px; }
+    .typing-content span { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: typing 1.1s infinite ease-in-out; }
+    .typing-content span:nth-child(2) { animation-delay: 0.15s; }
+    .typing-content span:nth-child(3) { animation-delay: 0.3s; }
+
+    .composer-area { flex: 0 0 auto; padding: 12px 28px 18px; background: linear-gradient(180deg, transparent, var(--bg-soft) 28%); }
+    .composer-inner { max-width: 880px; margin: 0 auto; }
+    .composer {
+      position: relative;
+      padding: 13px 13px 11px 16px;
+      border: 1px solid var(--line-strong);
+      border-radius: 19px;
+      background: var(--panel);
+      box-shadow: 0 16px 45px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.04);
+      backdrop-filter: blur(20px);
+      transition: border-color 160ms ease, box-shadow 160ms ease;
+    }
+    .composer:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 16px 45px rgba(0,0,0,0.18), 0 0 0 3px var(--accent-soft); }
+    .composer textarea {
+      display: block;
+      width: 100%;
+      min-height: 30px;
+      max-height: 140px;
+      padding: 3px 42px 3px 0;
+      resize: none;
+      overflow-y: auto;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    .composer textarea::placeholder { color: var(--muted); }
+    .composer-bottom { display: flex; align-items: center; gap: 5px; margin-top: 8px; }
+    .composer-tool {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 30px;
+      padding: 0 9px;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 650;
+    }
+    .composer-tool:hover { background: var(--panel-hover); border-color: var(--line); color: var(--text); }
+    .composer-tool .icon { width: 15px; height: 15px; }
+    .composer-spacer { flex: 1; }
+    .send-button {
+      display: grid;
+      place-items: center;
+      width: 35px;
+      height: 35px;
+      padding: 0;
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 11px;
+      background: linear-gradient(135deg, #9270ff, #6d51df);
+      color: white;
+      box-shadow: 0 7px 18px rgba(116,84,232,0.28), inset 0 1px 0 rgba(255,255,255,0.2);
+      transition: transform 150ms ease, filter 150ms ease;
+    }
+    .send-button:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.07); }
+    .send-button:active:not(:disabled) { transform: translateY(0); }
+    .composer-note { margin: 9px 0 0; color: var(--muted); font-size: 9px; text-align: center; line-height: 1.5; }
+
+    .tools-panel {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      padding: 24px 18px 18px;
+      border-left: 1px solid var(--line);
+      background: linear-gradient(180deg, rgba(255,255,255,0.018), transparent 35%);
+    }
+    .tools-heading { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; }
+    .tools-heading h2 { margin: 0; font-size: 12px; font-weight: 750; letter-spacing: -0.1px; }
+    .tools-heading span { color: var(--muted); font-size: 9px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; }
+    .tools-list { display: grid; gap: 8px; margin-top: 15px; }
+    .tool-card {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      width: 100%;
+      padding: 11px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: rgba(255,255,255,0.018);
+      text-align: left;
+      transition: background 160ms ease, border-color 160ms ease, transform 160ms ease;
+    }
+    .tool-card:hover { background: var(--panel-hover); border-color: var(--line-strong); transform: translateX(2px); }
+    .tool-card-icon { display: grid; place-items: center; width: 31px; height: 31px; flex: 0 0 auto; border-radius: 9px; background: color-mix(in srgb, var(--tool-color) 12%, transparent); color: var(--tool-color); }
+    .tool-card-icon .icon { width: 16px; height: 16px; }
+    .tool-card strong { display: block; font-size: 11px; font-weight: 700; }
+    .tool-card small { display: block; margin-top: 3px; color: var(--muted); font-size: 9px; }
+    .tool-card > .icon { width: 14px; height: 14px; margin-left: auto; color: var(--muted); }
+
+    .usage-card { margin-top: 24px; padding: 15px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255,255,255,0.018); }
+    .usage-title { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 700; }
+    .usage-title span { color: var(--muted); font-size: 9px; font-weight: 600; }
+    .usage-number { margin-top: 13px; font-size: 24px; font-weight: 720; letter-spacing: -1px; }
+    .usage-number small { color: var(--muted); font-size: 10px; font-weight: 500; letter-spacing: 0; }
+    .usage-bar { height: 5px; margin-top: 10px; overflow: hidden; border-radius: 999px; background: var(--line); }
+    .usage-bar span { display: block; width: 32%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+    .usage-meta { display: flex; justify-content: space-between; margin-top: 8px; color: var(--muted); font-size: 9px; }
+
+    .tip-card {
+      margin-top: auto;
+      padding: 15px;
+      border: 1px solid rgba(86,217,232,0.16);
+      border-radius: 14px;
+      background: radial-gradient(circle at 100% 0%, rgba(86,217,232,0.1), transparent 55%), rgba(255,255,255,0.018);
+    }
+    .tip-label { display: flex; align-items: center; gap: 6px; color: var(--accent-2); font-size: 9px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; }
+    .tip-label .icon { width: 13px; height: 13px; }
+    .tip-card p { margin: 9px 0 0; color: var(--muted); font-size: 10px; line-height: 1.65; }
+
+    .pro-modal {
+      width: min(760px, 100%);
+      max-height: 90dvh;
+      overflow-y: auto;
+      border: 1px solid var(--line-strong);
+      border-radius: 22px;
+      background: var(--panel-solid);
+      box-shadow: 0 30px 90px rgba(0,0,0,.5);
+      animation: rise 180ms ease;
+    }
+    .pro-modal-head {
+      position: relative;
+      padding: 26px 28px 22px;
+      overflow: hidden;
+      border-bottom: 1px solid var(--line);
+      background:
+        radial-gradient(circle at 90% 0%, rgba(86,217,232,.14), transparent 42%),
+        radial-gradient(circle at 0% 100%, rgba(139,105,255,.18), transparent 45%);
+    }
+    .pro-modal-close { position: absolute; top: 16px; right: 16px; }
+    .pro-modal-eyebrow { display: flex; align-items: center; gap: 7px; color: var(--accent-3); font-size: 10px; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase; }
+    .pro-modal-eyebrow .icon { width: 14px; height: 14px; }
+    .pro-modal-head h2 { margin: 10px 0 7px; font-size: 28px; letter-spacing: -1px; }
+    .pro-modal-head p { max-width: 580px; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
+    .pro-modal-body { padding: 22px 28px 26px; }
+    .plan-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .plan-box { padding: 17px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255,255,255,.018); }
+    .plan-box.pro { border-color: rgba(155,123,255,.38); background: linear-gradient(135deg, rgba(139,105,255,.13), rgba(255,255,255,.018)); }
+    .plan-box h3 { margin: 0; font-size: 13px; }
+    .plan-price { margin-top: 8px; font-size: 25px; font-weight: 750; letter-spacing: -.8px; }
+    .plan-price small { color: var(--muted); font-size: 10px; font-weight: 500; letter-spacing: 0; }
+    .plan-box ul { display: grid; gap: 7px; margin: 14px 0 0; padding: 0; list-style: none; color: var(--muted); font-size: 10px; }
+    .plan-box li { display: flex; align-items: center; gap: 7px; }
+    .plan-box li .icon { width: 13px; height: 13px; color: var(--success); }
+    .pro-section-title { margin: 22px 0 10px; font-size: 12px; font-weight: 750; }
+    .upi-box { padding: 16px; border: 1px solid rgba(86,217,232,.2); border-radius: 14px; background: rgba(86,217,232,.045); }
+    .upi-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .upi-label { color: var(--muted); font-size: 9px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; }
+    .upi-id { font-size: 15px; font-weight: 750; letter-spacing: -.2px; }
+    .upi-actions { display: flex; gap: 7px; margin-top: 12px; flex-wrap: wrap; }
+    .small-button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 34px;
+      padding: 0 12px;
+      border: 1px solid var(--line-strong);
+      border-radius: 9px;
+      background: rgba(255,255,255,.05);
+      color: var(--text);
+      font-size: 10px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .small-button:hover { background: rgba(255,255,255,.09); }
+    .small-button.primary { border-color: rgba(155,123,255,.4); background: linear-gradient(135deg, #9270ff, #6d51df); color: #fff; }
+    .small-button .icon { width: 14px; height: 14px; }
+    .pro-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 9px; margin-top: 12px; align-items: end; }
+    .field { display: grid; gap: 6px; min-width: 0; }
+    .field label { color: var(--muted); font-size: 9px; font-weight: 700; }
+    .field input {
+      width: 100%;
+      min-height: 39px;
+      padding: 0 11px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      outline: 0;
+      background: var(--bg-soft);
+      color: var(--text);
+      font-size: 11px;
+    }
+    .field input:focus { border-color: color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .pro-submit { min-height: 39px; padding: 0 15px; border: 1px solid rgba(255,255,255,.14); border-radius: 10px; background: linear-gradient(135deg, #9270ff, #6d51df); color: #fff; font-size: 10px; font-weight: 750; }
+    .pro-submit:hover { filter: brightness(1.07); }
+    .pro-divider { display: flex; align-items: center; gap: 10px; margin: 22px 0 14px; color: var(--muted); font-size: 9px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; }
+    .pro-divider::before, .pro-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+    .activate-form { display: grid; grid-template-columns: 1fr auto; gap: 9px; align-items: end; }
+    .pro-help { margin: 12px 0 0; color: var(--muted); font-size: 9px; line-height: 1.6; }
+    .pro-status { display: none; margin-top: 12px; padding: 10px 12px; border: 1px solid rgba(85,214,162,.25); border-radius: 10px; background: rgba(85,214,162,.07); color: var(--success); font-size: 10px; line-height: 1.5; }
+    .pro-status.show { display: block; }
+    @media (max-width: 640px) {
+      .pro-modal-head, .pro-modal-body { padding-left: 20px; padding-right: 20px; }
+      .plan-compare { grid-template-columns: 1fr; }
+      .pro-form { grid-template-columns: 1fr; }
+      .activate-form { grid-template-columns: 1fr; }
+    }
+
+
+    .video-modal { width: min(880px, 100%); }
+    .video-grid { display: grid; grid-template-columns: 1.4fr .8fr .8fr; gap: 10px; }
+    .field textarea, .field select {
+      width: 100%;
+      min-height: 42px;
+      padding: 10px 11px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      outline: 0;
+      background: var(--bg-soft);
+      color: var(--text);
+      font: inherit;
+      font-size: 11px;
+      resize: vertical;
+    }
+    .field textarea:focus, .field select:focus { border-color: color-mix(in srgb, var(--accent) 55%, transparent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .video-generate-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+    .video-generate-note { color: var(--muted); font-size: 9px; line-height: 1.5; }
+    .video-preview { margin-top: 16px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 14px; background: #05070d; }
+    .video-preview video { display: block; width: 100%; max-height: 520px; background: #05070d; }
+    .video-preview-actions { display: flex; justify-content: flex-end; padding: 10px; border-top: 1px solid var(--line); background: rgba(255,255,255,.025); }
+    .pro-status.error { border-color: rgba(255,107,122,.3); background: rgba(255,107,122,.08); color: #ff8b9a; }
+    @media (max-width: 640px) { .video-grid { grid-template-columns: 1fr; } }
+
+    .auth-modal { width: min(460px, 100%); }
+    .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 18px; padding: 5px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg-soft); }
+    .auth-tab { min-height: 36px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font-size: 11px; font-weight: 750; cursor: pointer; }
+    .auth-tab.active { background: linear-gradient(135deg, #9270ff, #6d51df); color: #fff; box-shadow: 0 6px 18px rgba(109,81,223,.25); }
+    .auth-form { display: grid; gap: 12px; }
+    .auth-submit { width: 100%; min-height: 42px; margin-top: 4px; }
+    .auth-help { margin: 14px 0 0; color: var(--muted); font-size: 9px; line-height: 1.6; text-align: center; }
+    .account-details { display: grid; gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: rgba(255,255,255,.018); }
+    .account-details div { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; }
+    .account-details span { color: var(--muted); }
+    .account-details strong { max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .logout-button { width: 100%; min-height: 40px; margin-top: 16px; border: 1px solid rgba(255,107,122,.3); border-radius: 10px; background: rgba(255,107,122,.08); color: #ff8b9a; font-size: 11px; font-weight: 750; cursor: pointer; }
+
+    .attachment-list { display: flex; gap: 7px; flex-wrap: wrap; padding: 10px 12px 0; }
+    .attachment-list:empty { display: none; }
+    .attachment-chip { display: inline-flex; align-items: center; gap: 7px; max-width: 240px; padding: 7px 9px; border: 1px solid var(--line-strong); border-radius: 10px; background: rgba(255,255,255,.04); color: var(--text); font-size: 10px; }
+    .attachment-chip .icon { width: 14px; height: 14px; color: var(--accent); flex: 0 0 auto; }
+    .attachment-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .attachment-chip small { color: var(--muted); font-size: 8px; }
+    .attachment-remove { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted); cursor: pointer; }
+    .attachment-remove:hover { background: rgba(255,255,255,.08); color: var(--text); }
+    .attachment-remove .icon { width: 11px; height: 11px; color: inherit; }
+    .message-attachments { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+    .message-attachment { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255,255,255,.025); color: var(--muted); font-size: 9px; }
+    .message-attachment .icon { width: 12px; height: 12px; color: var(--accent); }
+    .message-attachment span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .api-key-list { display: grid; gap: 8px; margin-top: 14px; }
+    .api-key-row { display: flex; align-items: center; gap: 10px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 11px; background: rgba(255,255,255,.018); }
+    .api-key-info { flex: 1; min-width: 0; }
+    .api-key-info strong { display: block; font-size: 11px; }
+    .api-key-info small { display: block; margin-top: 3px; color: var(--muted); font-size: 9px; }
+    .api-key-revoke { border: 1px solid rgba(255,107,122,.25); border-radius: 8px; background: rgba(255,107,122,.07); color: #ff8b9a; font-size: 9px; font-weight: 700; padding: 7px 9px; cursor: pointer; }
+    .new-api-key { margin-top: 14px; padding: 13px; border: 1px solid rgba(85,214,162,.3); border-radius: 12px; background: rgba(85,214,162,.07); }
+    .new-api-key code { display: block; margin: 8px 0; color: var(--success); font-size: 10px; word-break: break-all; }
+    .api-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+    .sidebar-overlay { display: none; }
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 26px;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      max-width: calc(100% - 32px);
+      padding: 11px 15px;
+      border: 1px solid var(--line-strong);
+      border-radius: 12px;
+      background: var(--panel-solid);
+      color: var(--text);
+      box-shadow: 0 18px 50px rgba(0,0,0,0.35);
+      font-size: 12px;
+      transform: translate(-50%, 16px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease, transform 180ms ease;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .toast .icon { color: var(--success); width: 16px; height: 16px; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      display: grid;
+      place-items: start center;
+      padding: 14vh 18px 18px;
+      background: rgba(3,5,12,0.62);
+      backdrop-filter: blur(8px);
+      animation: fade 150ms ease;
+    }
+    .modal-backdrop[hidden] { display: none; }
+    .search-modal {
+      width: min(560px, 100%);
+      overflow: hidden;
+      border: 1px solid var(--line-strong);
+      border-radius: 18px;
+      background: var(--panel-solid);
+      box-shadow: 0 30px 90px rgba(0,0,0,0.45);
+      animation: rise 180ms ease;
+    }
+    .search-input-wrap { display: flex; align-items: center; gap: 10px; padding: 15px 16px; border-bottom: 1px solid var(--line); }
+    .search-input-wrap .icon { color: var(--muted); }
+    .search-input-wrap input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 14px; }
+    .search-input-wrap input::placeholder { color: var(--muted); }
+    .search-results { max-height: 330px; overflow-y: auto; padding: 8px; }
+    .search-result { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--text-soft); font-size: 12px; text-align: left; }
+    .search-result:hover { background: var(--panel-hover); color: var(--text); }
+    .search-result .icon { color: var(--muted); width: 16px; height: 16px; }
+    .search-empty { padding: 24px; color: var(--muted); font-size: 12px; text-align: center; }
+    .search-footer { display: flex; justify-content: space-between; padding: 9px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 9px; }
+
+    @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes pop { from { opacity: 0; transform: translateY(-4px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes typing { 0%, 60%, 100% { transform: translateY(0); opacity: 0.35; } 30% { transform: translateY(-4px); opacity: 1; } }
+
+    @media (max-width: 1180px) {
+      .app-shell { grid-template-columns: var(--sidebar-width) minmax(0, 1fr); }
+      .tools-panel { display: none; }
+    }
+    @media (max-width: 860px) {
+      .app-shell { grid-template-columns: minmax(0, 1fr); width: 100%; height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+      .sidebar {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 70;
+        width: min(290px, 86vw);
+        border-right: 1px solid var(--line-strong);
+        background: var(--panel-solid);
+        transform: translateX(-102%);
+        transition: transform 220ms ease;
+        box-shadow: 20px 0 60px rgba(0,0,0,0.3);
+      }
+      .sidebar.open { transform: translateX(0); }
+      .sidebar-overlay { position: fixed; inset: 0; z-index: 60; display: block; border: 0; background: rgba(3,5,12,0.55); backdrop-filter: blur(4px); opacity: 0; pointer-events: none; transition: opacity 220ms ease; }
+      .sidebar-overlay.show { opacity: 1; pointer-events: auto; }
+      .mobile-menu { display: grid; }
+      .topbar { height: 62px; padding: 0 15px; }
+      .welcome { padding: 32px 22px 24px; }
+      .welcome h1 { letter-spacing: -1.8px; }
+      .messages { padding: 26px 18px 20px; }
+      .composer-area { padding: 10px 16px 14px; }
+    }
+    @media (max-width: 560px) {
+      .connection-badge { display: none; }
+      .topbar { gap: 7px; }
+      .model-button { padding-right: 8px; }
+      .model-button .icon { display: none; }
+      .welcome { justify-content: flex-start; padding-top: 42px; }
+      .welcome h1 { margin-top: 16px; font-size: 38px; }
+      .welcome-subtitle { font-size: 12px; }
+      .prompt-grid { grid-template-columns: 1fr; gap: 9px; margin-top: 24px; }
+      .prompt-card { min-height: 86px; padding: 14px; }
+      .prompt-copy span { font-size: 10px; }
+      .welcome-foot { align-items: flex-start; line-height: 1.5; }
+      .message { gap: 9px; }
+      .message-body { max-width: calc(100% - 41px); }
+      .message-content { font-size: 12px; }
+      .composer-tool span { display: none; }
+      .composer-tool { padding: 0 7px; }
+      .composer-note { font-size: 8px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.7 5.3L19 10l-5.3 1.7L12 17l-1.7-5.3L5 10l5.3-1.7L12 3Z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8L19 15Z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H10v16H5.5A1.5 1.5 0 0 1 4 18.5v-13ZM14 4h4.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H14V4Z"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-8 7.5H9l-4 3v-4.6A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8.5 10h7M8.5 13.5h4"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m8 10 4 4 4-4"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="m4 4 17 8-17 8 3-8-3-8Z"/><path d="M7 12h14"/></symbol>
+    <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="m8 12 6.5-6.5a3 3 0 0 1 4.2 4.2L10 18.5a5 5 0 0 1-7.1-7.1L11 3.3"/></symbol>
+    <symbol id="i-tools" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5Z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-pen" viewBox="0 0 24 24"><path d="m15 4 5 5M4 20l4.5-1L20 7.5a2.1 2.1 0 0 0-3-3L5.5 16 4 20Z"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-2-2-5-2.5-9-2v15c4-.5 7 0 9 2 2-2 5-2.5 9-2V4c-4-.5-7 0-9 2Z"/><path d="M12 6v15"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18M8 14h2M14 14h2M8 17h2"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="m13 2-8 12h6l-1 8 9-13h-6l1-7Z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 8 9 8 9s8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-crown" viewBox="0 0 24 24"><path d="m3 7 5 4 4-7 4 7 5-4-2 12H5L3 7Z"/><path d="M5 19h14"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></symbol>
+    <symbol id="i-game" viewBox="0 0 24 24"><path d="M8 7h8a5 5 0 0 1 4.8 3.7l1 4.5a2.8 2.8 0 0 1-4.7 2.6L14.5 16h-5l-2.6 1.8a2.8 2.8 0 0 1-4.7-2.6l1-4.5A5 5 0 0 1 8 7Z"/><path d="M8 10v5M5.5 12.5h5M16 11h.01M18.5 13.5h.01"/></symbol>
+  </svg>
+
+  <div class="ambient" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Sidebar">
+      <a class="brand" href="#" aria-label="Nexis AI home" id="brandHome">
+        <span class="brand-mark" id="brandMark"><svg class="icon icon-lg"><use href="#i-spark"></use></svg></span>
+        <img class="brand-logo" id="brandLogo" alt="Nexis AI logo" hidden />
+        <span class="brand-name">Nexis AI</span>
+        <span class="brand-badge">AI</span>
+      </a>
+
+      <button class="new-chat" id="newChatButton"><svg class="icon icon-sm"><use href="#i-plus"></use></svg> New chat</button>
+
+      <nav class="side-nav" aria-label="Main navigation">
+        <button class="side-link" id="searchButton"><svg class="icon icon-sm"><use href="#i-search"></use></svg> Search chats <span class="key-hint">⌘K</span></button>
+        <button class="side-link" id="libraryButton"><svg class="icon icon-sm"><use href="#i-library"></use></svg> Prompt library</button>
+        <button class="side-link" id="videoButton"><svg class="icon icon-sm"><use href="#i-video"></use></svg> Video Studio <span class="key-hint">AI</span></button>
+      </nav>
+
+      <section class="side-section" aria-labelledby="recentLabel">
+        <div class="side-label" id="recentLabel">Recent <button id="clearHistoryButton" title="Clear recent chats" aria-label="Clear recent chats"><svg class="icon icon-sm"><use href="#i-close"></use></svg></button></div>
+        <div class="chat-history" id="chatHistory">
+          <button class="history-item" data-prompt="Brainstorm 10 faceless YouTube video ideas for a Roblox channel"><svg class="icon"><use href="#i-video"></use></svg><span>Roblox YouTube ideas</span></button>
+          <button class="history-item" data-prompt="Give me a fun Minecraft survival challenge plan"><svg class="icon"><use href="#i-game"></use></svg><span>Minecraft challenge plan</span></button>
+          <button class="history-item" data-prompt="How can I improve my Injustice 2 mobile combos?"><svg class="icon"><use href="#i-game"></use></svg><span>Injustice 2 combo tips</span></button>
+          <button class="history-item" data-prompt="Create a simple 7-day study plan for my exams"><svg class="icon"><use href="#i-book"></use></svg><span>7-day study plan</span></button>
+        </div>
+      </section>
+
+      <div class="sidebar-bottom">
+        <div class="pro-card">
+          <div class="pro-title" id="proCardTitle"><svg class="icon icon-sm"><use href="#i-crown"></use></svg> Unlock Nexis AI Pro</div>
+          <p id="proCardText">More powerful models, longer chats, and priority creativity.</p>
+          <button class="pro-button" id="upgradeButton">Explore Pro</button>
+        </div>
+        <div class="profile">
+          <div class="avatar" id="profileAvatar">YOU</div>
+          <div class="profile-info"><div class="profile-name" id="profileName">Sign in</div><div class="profile-plan" id="profilePlan">Create account</div></div>
+          <button class="profile-more" id="profileButton" aria-label="Profile options"><svg class="icon"><use href="#i-more"></use></svg></button>
+        </div>
+      </div>
+    </aside>
+    <button class="sidebar-overlay" id="sidebarOverlay" aria-label="Close sidebar"></button>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="icon-button mobile-menu" id="mobileMenuButton" aria-label="Open sidebar"><svg class="icon"><use href="#i-menu"></use></svg></button>
+        <button class="topbar-brand" id="topbarBrand" aria-label="Nexis AI home">
+          <span class="topbar-brand-mark" id="topbarBrandMark"><svg class="icon icon-sm"><use href="#i-spark"></use></svg></span>
+          <img class="topbar-logo" id="topbarLogo" alt="" hidden />
+        </button>
+        <div class="model-wrap">
+          <button class="model-button" id="modelButton" aria-haspopup="true" aria-expanded="false">
+            <span class="model-orb" aria-hidden="true" style="background:conic-gradient(from 210deg,#7c5cff,#45d7ff,#ff7ad9,#7c5cff)"></span>
+            <span id="modelLabel">Nexis AI</span>
+            <svg class="icon"><use href="#i-chevron"></use></svg>
+          </button>
+          <div class="model-menu" id="modelMenu" hidden>
+            <button class="model-option selected" data-model="nexis-ai" data-pro="true" data-desc="Combined Gemini, GPT, Claude, Grok, and Uncensored AI"><span class="model-orb" aria-hidden="true" style="background:conic-gradient(from 210deg,#7c5cff,#45d7ff,#ff7ad9,#7c5cff)"></span><span><strong>Nexis AI</strong><small>Combined Gemini, GPT, Claude, Grok, and Uncensored AI</small></span><svg class="icon icon-sm check"><use href="#i-check"></use></svg></button>
+            <button class="model-option" data-model="gemini-3.1-flash-lite" data-desc="Google · free tier · fast everyday answers"><span class="model-orb" aria-hidden="true" style="background:conic-gradient(from 210deg,#56d9e8,#4c8cf0,#a78bfa,#56d9e8)"></span><span><strong>Gemini 3.1 Flash-Lite</strong><small>Google · free tier · fast everyday answers</small></span><svg class="icon icon-sm check"><use href="#i-check"></use></svg></button>
+            <button class="model-option" id="gptModelOption" data-model="gpt-6.3-astra" data-pro="true" data-desc="OpenAI · Pro · reasoning, coding, and research"><span class="model-orb" aria-hidden="true"></span><span><strong>GPT-6.3 Astra</strong><small>OpenAI · Pro · reasoning, coding, and research</small></span><svg class="icon icon-sm check"><use href="#i-check"></use></svg></button>
+            <button class="model-option" data-model="claude-fable-5-2" data-pro="true" data-desc="Anthropic · Pro · deep analysis and writing"><span class="model-orb" aria-hidden="true" style="background:conic-gradient(from 210deg,#f0a7ff,#d97855,#f0a7ff)"></span><span><strong>Claude Fable 5.2</strong><small>Anthropic · Pro · deep analysis and writing</small></span><svg class="icon icon-sm check"><use href="#i-check"></use></svg></button>
+            <button class="model-option" data-model="grok-4.7" data-pro="true" data-desc="xAI · Pro · fast answers and reasoning"><span class="model-orb" aria-hidden="true" style="background:conic-gradient(from 210deg,#56d9e8,#4c8cf0,#56d9e8)"></span><span><strong>Grok 4.7</strong><small>xAI · Pro · fast answers and reasoning</small></span><svg class="icon icon-sm check"><use href="#i-check"></use></svg></button>
+            <button class="model-option" data-model="uncensored-ai" data-pro="true" data-desc="Uncensored AI · Pro · unrestricted chat models"><span class="model-orb" aria-hidden="true" style="background:conic-gradient(from 210deg,#ff6b6b,#ff9f43,#ff6b6b)"></span><span><strong>Uncensored AI</strong><small>Uncensored AI · Pro · unrestricted chat models</small></span><svg class="icon icon-sm check"><use href="#i-check"></use></svg></button>
+          </div>
+        </div>
+        <div class="topbar-spacer"></div>
+        <div class="connection-badge" id="connectionBadge"><span class="status-dot"></span><span id="connectionText">Connecting…</span></div>
+        <div class="topbar-actions">
+          <button class="icon-button" id="themeButton" aria-label="Switch theme" title="Switch theme"><svg class="icon"><use href="#i-sun"></use></svg></button>
+          <button class="icon-button" id="shareButton" aria-label="Share chat" title="Share chat"><svg class="icon"><use href="#i-share"></use></svg></button>
+          <div class="avatar" title="Creator account">NS</div>
+        </div>
+      </header>
+
+      <section class="chat-scroll" id="chatScroll" aria-live="polite">
+        <div class="welcome" id="welcome">
+          <div class="eyebrow"><svg class="icon"><use href="#i-spark"></use></svg> Your everyday AI workspace</div>
+          <h1>Good ideas start with a <span class="gradient-text">conversation.</span></h1>
+          <p class="welcome-subtitle">Write, learn, build, and plan with a calm AI workspace designed to keep you in flow.</p>
+
+          <div class="prompt-grid">
+            <button class="prompt-card" data-prompt="Brainstorm 10 faceless YouTube video ideas for a Roblox channel" style="--card-color:#a78bfa">
+              <span class="prompt-icon"><svg class="icon"><use href="#i-video"></use></svg></span>
+              <span class="prompt-copy"><strong>Create content ideas</strong><span>Turn your gaming hobby into your next video.</span></span>
+              <svg class="icon icon-sm prompt-arrow"><use href="#i-arrow"></use></svg>
+            </button>
+            <button class="prompt-card" data-prompt="Help me plan and build a simple AI website" style="--card-color:#56d9e8">
+              <span class="prompt-icon"><svg class="icon"><use href="#i-code"></use></svg></span>
+              <span class="prompt-copy"><strong>Build something</strong><span>Plan a website, app, or coding project.</span></span>
+              <svg class="icon icon-sm prompt-arrow"><use href="#i-arrow"></use></svg>
+            </button>
+            <button class="prompt-card" data-prompt="Create a simple 7-day study plan for my exams" style="--card-color:#55d6a2">
+              <span class="prompt-icon"><svg class="icon"><use href="#i-book"></use></svg></span>
+              <span class="prompt-copy"><strong>Learn faster</strong><span>Break a big goal into a clear study plan.</span></span>
+              <svg class="icon icon-sm prompt-arrow"><use href="#i-arrow"></use></svg>
+            </button>
+            <button class="prompt-card" data-prompt="Write a professional email asking for a project deadline extension" style="--card-color:#f0a7ff">
+              <span class="prompt-icon"><svg class="icon"><use href="#i-pen"></use></svg></span>
+              <span class="prompt-copy"><strong>Write with confidence</strong><span>Draft emails, captions, and polished messages.</span></span>
+              <svg class="icon icon-sm prompt-arrow"><use href="#i-arrow"></use></svg>
+            </button>
+          </div>
+
+          <div class="welcome-foot"><svg class="icon"><use href="#i-shield"></use></svg> Messages are processed securely by your selected AI provider.</div>
+        </div>
+
+        <div class="messages" id="messages"></div>
+      </section>
+
+      <div class="composer-area">
+        <div class="composer-inner">
+          <form class="composer" id="composerForm">
+            <input type="file" id="fileInput" hidden multiple accept=".txt,.md,.csv,.json,.pdf,.png,.jpg,.jpeg,.webp" />
+            <div class="attachment-list" id="attachmentList"></div>
+            <label class="sr-only" for="promptInput">Message Nexis AI</label>
+            <textarea id="promptInput" rows="1" placeholder="Ask anything, or describe what you want to create…"></textarea>
+            <div class="composer-bottom">
+              <button type="button" class="composer-tool" id="attachButton" title="Attach a file"><svg class="icon"><use href="#i-paperclip"></use></svg><span>Attach</span></button>
+              <button type="button" class="composer-tool" id="toolsButton" title="Explore tools"><svg class="icon"><use href="#i-tools"></use></svg><span>Tools</span></button>
+              <div class="composer-spacer"></div>
+              <button type="submit" class="send-button" id="sendButton" aria-label="Send message" disabled><svg class="icon icon-sm"><use href="#i-send"></use></svg></button>
+            </div>
+          </form>
+          <p class="composer-note">Nexis AI can make mistakes. Check important information.</p>
+        </div>
+      </div>
+    </main>
+
+    <aside class="tools-panel" aria-label="Creative toolkit">
+      <div class="tools-heading"><h2>Creative toolkit</h2><span>Quick start</span></div>
+      <div class="tools-list">
+        <button class="tool-card" data-prompt="Write a friendly Instagram caption for my new gaming YouTube channel" style="--tool-color:#a78bfa"><span class="tool-card-icon"><svg class="icon"><use href="#i-pen"></use></svg></span><span><strong>Writer</strong><small>Captions, emails, scripts</small></span><svg class="icon"><use href="#i-arrow"></use></svg></button>
+        <button class="tool-card" data-prompt="Explain how AI works to a complete beginner" style="--tool-color:#56d9e8"><span class="tool-card-icon"><svg class="icon"><use href="#i-book"></use></svg></span><span><strong>Learner</strong><small>Simple explanations</small></span><svg class="icon"><use href="#i-arrow"></use></svg></button>
+        <button class="tool-card" data-prompt="Give me a beginner roadmap to learn web development" style="--tool-color:#55d6a2"><span class="tool-card-icon"><svg class="icon"><use href="#i-code"></use></svg></span><span><strong>Developer</strong><small>Code and project plans</small></span><svg class="icon"><use href="#i-arrow"></use></svg></button>
+        <button class="tool-card" data-prompt="Create a balanced weekly plan for studying, gaming, and freelancing" style="--tool-color:#f0a7ff"><span class="tool-card-icon"><svg class="icon"><use href="#i-calendar"></use></svg></span><span><strong>Planner</strong><small>Routines and schedules</small></span><svg class="icon"><use href="#i-arrow"></use></svg></button>
+      </div>
+
+      <div class="usage-card">
+        <div class="usage-title">Today’s usage <span>Free plan</span></div>
+        <div class="usage-number"><span id="usageNumber">0</span> <small>/ <span id="usageLimit">50</span> messages</small></div>
+        <div class="usage-bar"><span id="usageBar" style="width:0%"></span></div>
+        <div class="usage-meta"><span>Resets at midnight</span><span id="usagePercent">0%</span></div>
+      </div>
+
+      <div class="tip-card">
+        <div class="tip-label"><svg class="icon"><use href="#i-bolt"></use></svg> Pro tip</div>
+        <p>Give context, goal, and format. “Write a 30-second YouTube intro for beginners” beats “write an intro.”</p>
+      </div>
+    </aside>
+  </div>
+
+  <div class="modal-backdrop" id="proModal" hidden>
+    <div class="pro-modal" role="dialog" aria-modal="true" aria-labelledby="proModalTitle">
+      <div class="pro-modal-head">
+        <button class="icon-button pro-modal-close" id="closeProButton" aria-label="Close Pro upgrade"><svg class="icon"><use href="#i-close"></use></svg></button>
+        <div class="pro-modal-eyebrow"><svg class="icon"><use href="#i-crown"></use></svg> Nexis AI Pro</div>
+        <h2 id="proModalTitle">Unlock the full Nexis AI experience.</h2>
+        <p>Pay manually with UPI, submit your transaction reference, and activate Pro after verification.</p>
+      </div>
+      <div class="pro-modal-body">
+        <div class="plan-compare">
+          <div class="plan-box">
+            <h3>Free</h3>
+            <div class="plan-price">₹0 <small>/ forever</small></div>
+            <ul>
+              <li><svg class="icon"><use href="#i-check"></use></svg> 50 messages per day</li>
+              <li><svg class="icon"><use href="#i-check"></use></svg> Gemini 3.1 Flash-Lite</li>
+              <li><svg class="icon"><use href="#i-check"></use></svg> Standard response speed</li>
+              <li><svg class="icon"><use href="#i-check"></use></svg> 1 Video Studio video per day</li>
+            </ul>
+          </div>
+          <div class="plan-box pro">
+            <h3>Pro</h3>
+            <div class="plan-price">₹<span id="proPrice">100</span> <small>/ <span id="proDays">30</span> days</small></div>
+            <ul>
+              <li><svg class="icon"><use href="#i-check"></use></svg> 1,000 messages per day</li>
+              <li><svg class="icon"><use href="#i-check"></use></svg> Gemini, GPT, Claude, and Grok</li>
+              <li><svg class="icon"><use href="#i-check"></use></svg> 30 Video Studio videos per day</li>
+              <li><svg class="icon"><use href="#i-check"></use></svg> Longer chats and priority access</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="pro-section-title" id="upiSectionTitle">1. Pay with UPI</div>
+        <div class="upi-box" id="upiBox">
+          <div class="upi-row">
+            <span class="upi-label">UPI ID</span>
+            <span class="upi-id" id="upiId">Not configured</span>
+          </div>
+          <div class="upi-actions">
+            <button class="small-button primary" id="copyUpiButton"><svg class="icon"><use href="#i-copy"></use></svg> Copy UPI ID</button>
+            <a class="small-button" id="upiPayLink" href="#" target="_blank" rel="noopener">Open GPay / Paytm</a>
+          </div>
+        </div>
+
+        <div class="pro-section-title" id="utrSectionTitle">2. Submit your payment reference</div>
+        <form class="pro-form" id="proRequestForm">
+          <div class="field"><label for="proEmail">Your email</label><input id="proEmail" type="email" placeholder="you@example.com" required /></div>
+          <div class="field"><label for="proUtr">UTR / transaction ID</label><input id="proUtr" type="text" placeholder="12-digit UTR" minlength="6" maxlength="30" required /></div>
+          <button class="pro-submit" type="submit">Submit for verification</button>
+        </form>
+        <div class="pro-status" id="proRequestStatus"></div>
+        <div class="pro-status show" id="freeProMessage">Pro is currently free. Contact the owner to get a Pro activation key.</div>
+
+        <div class="pro-divider">Already have a Pro key?</div>
+        <form class="activate-form" id="proActivateForm">
+          <div class="field"><label for="proKeyInput">Pro activation key</label><input id="proKeyInput" type="text" placeholder="NEXIS-XXXXXXXXXXXX" required /></div>
+          <button class="pro-submit" type="submit">Activate Pro</button>
+        </form>
+        <p class="pro-help">After you submit your UTR, the owner verifies the payment and sends you a Pro key. Enter that key here to unlock Pro on this browser.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="videoModal" hidden>
+    <div class="pro-modal video-modal" role="dialog" aria-modal="true" aria-labelledby="videoModalTitle">
+      <div class="pro-modal-head">
+        <button class="icon-button pro-modal-close" id="closeVideoButton" aria-label="Close Video Studio"><svg class="icon"><use href="#i-close"></use></svg></button>
+        <div class="pro-modal-eyebrow"><svg class="icon"><use href="#i-video"></use></svg> Nexis AI Video Studio</div>
+        <h2 id="videoModalTitle">Turn an idea into a video.</h2>
+        <p>Generate short cinematic clips with Gemini Omni Flash. Free: 1 video per day. Pro: 30 videos per day. Owner: unlimited. Gemini API billing is required for video generation.</p>
+      </div>
+      <div class="pro-modal-body">
+        <form id="videoForm">
+          <div class="video-grid">
+            <div class="field"><label for="videoPrompt">Video prompt</label><textarea id="videoPrompt" rows="4" maxlength="2000" placeholder="A cinematic drone shot over a neon city at night, rain, smooth camera movement…" required></textarea></div>
+            <div class="field"><label for="videoAspect">Aspect ratio</label><select id="videoAspect"><option value="16:9">16:9 · Landscape</option><option value="9:16">9:16 · Portrait</option></select></div>
+            <div class="field"><label for="videoResolution">Resolution</label><select id="videoResolution"><option value="720p">720p</option><option value="1080p">1080p</option></select></div>
+          </div>
+          <div class="video-grid" style="margin-top:10px;grid-template-columns:.8fr 1.4fr .8fr">
+            <div class="field"><label for="videoDuration">Duration</label><select id="videoDuration"><option value="5">5 seconds</option><option value="8" selected>8 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option></select></div>
+            <div class="field"><label for="videoModel">Model</label><input id="videoModel" value="Gemini Omni 1.2 Flash" readonly /></div>
+            <div class="field"><label>Audio</label><input value="Native audio" readonly /></div>
+          </div>
+          <div class="video-generate-row">
+            <span class="video-generate-note" id="videoLimitNote">Free: 1 video/day · Pro: 30/day · Owner: unlimited</span>
+            <button class="pro-submit" id="videoSubmit" type="submit">Generate video</button>
+          </div>
+          <div class="pro-status" id="videoStatus"></div>
+        </form>
+        <div class="video-preview" id="videoPreview" hidden>
+          <video id="videoPlayer" controls playsinline></video>
+          <div class="video-preview-actions"><a class="small-button primary" id="videoDownload" download="nexis-video.mp4">Download MP4</a></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="authModal" hidden>
+    <div class="pro-modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+      <div class="pro-modal-head">
+        <button class="icon-button pro-modal-close" id="closeAuthButton" aria-label="Close sign in"><svg class="icon"><use href="#i-close"></use></svg></button>
+        <div class="pro-modal-eyebrow"><svg class="icon"><use href="#i-shield"></use></svg> Your Nexis AI account</div>
+        <h2 id="authModalTitle">Welcome to Nexis AI.</h2>
+        <p>Sign in or create an account to keep your profile and Pro access together.</p>
+      </div>
+      <div class="pro-modal-body">
+        <div class="auth-tabs">
+          <button class="auth-tab active" id="authLoginTab" type="button">Sign in</button>
+          <button class="auth-tab" id="authSignupTab" type="button">Create account</button>
+        </div>
+        <form class="auth-form" id="authForm">
+          <div class="field"><label for="authEmail">Email address</label><input id="authEmail" type="email" autocomplete="email" placeholder="you@example.com" required /></div>
+          <div class="field"><label for="authPassword">Password</label><input id="authPassword" type="password" autocomplete="current-password" minlength="8" placeholder="At least 8 characters" required /></div>
+          <div class="field" id="authConfirmField" hidden><label for="authConfirm">Confirm password</label><input id="authConfirm" type="password" autocomplete="new-password" minlength="8" placeholder="Repeat your password" /></div>
+          <button class="pro-submit auth-submit" id="authSubmit" type="submit">Sign in</button>
+        </form>
+        <div class="pro-status" id="authStatus"></div>
+        <p class="auth-help">Your password is stored as a secure hash. Never share your password or API keys.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="accountModal" hidden>
+    <div class="pro-modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="accountModalTitle">
+      <div class="pro-modal-head">
+        <button class="icon-button pro-modal-close" id="closeAccountButton" aria-label="Close account"><svg class="icon"><use href="#i-close"></use></svg></button>
+        <div class="pro-modal-eyebrow"><svg class="icon"><use href="#i-shield"></use></svg> Account</div>
+        <h2 id="accountModalTitle">Your account.</h2>
+        <p>Manage your signed-in Nexis AI account.</p>
+      </div>
+      <div class="pro-modal-body">
+        <div class="account-details">
+          <div><span>Email</span><strong id="accountEmail">—</strong></div>
+          <div><span>Plan</span><strong id="accountPlan">Free</strong></div>
+        </div>
+        <div class="logo-settings" id="logoSettings">
+          <div class="logo-preview"><img id="logoPreview" alt="Logo preview" hidden /></div>
+          <div class="logo-settings-copy">
+            <strong>Custom logo</strong>
+            <p>PNG, JPG, WebP, or SVG. Maximum 1 MB. Visible to every visitor.</p>
+            <div class="logo-actions">
+              <button class="small-button primary" id="uploadLogoButton" type="button">Upload logo</button>
+              <button class="small-button" id="removeLogoButton" type="button">Remove</button>
+              <input id="logoInput" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden />
+            </div>
+          </div>
+        </div>
+        <button class="small-button primary" id="manageApiButton" type="button" style="width:100%;margin-top:16px" hidden>Manage API</button>
+        <button class="logout-button" id="logoutButton" type="button">Sign out</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="apiModal" hidden>
+    <div class="pro-modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="apiModalTitle">
+      <div class="pro-modal-head">
+        <button class="icon-button pro-modal-close" id="closeApiButton" aria-label="Close Owner API"><svg class="icon"><use href="#i-close"></use></svg></button>
+        <div class="pro-modal-eyebrow"><svg class="icon"><use href="#i-code"></use></svg> Nexis AI API</div>
+        <h2 id="apiModalTitle">Build with the Nexis AI API.</h2>
+        <p>Every signed-in account can create an API key. The first API request is free. Pro billing is required after that. Owner accounts have unlimited API requests with no billing.</p>
+      </div>
+      <div class="pro-modal-body">
+        <form class="auth-form" id="apiKeyForm">
+          <div class="field"><label for="apiKeyName">Key name</label><input id="apiKeyName" type="text" maxlength="60" placeholder="My private integration" /></div>
+          <button class="pro-submit auth-submit" id="apiKeySubmit" type="submit">Create API key</button>
+        </form>
+        <div class="new-api-key" id="newApiKeyBox" hidden>
+          <strong>Copy this key now. It will not be shown again.</strong>
+          <code id="newApiKeyValue"></code>
+          <button class="small-button primary" id="copyApiKeyButton" type="button">Copy API key</button>
+        </div>
+        <div class="api-key-list" id="apiKeyList"></div>
+        <div class="api-actions">
+          <a class="small-button" href="/API.md" target="_blank" rel="noopener">Open API documentation</a>
+        </div>
+        <p class="auth-help">Free: 1 API request per account. Pro: 1,000/day. Owner: unlimited. A 120-request-per-minute safety limit applies.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"><svg class="icon"><use href="#i-check"></use></svg><span id="toastText"></span></div>
+
+  <div class="modal-backdrop" id="searchModal" hidden>
+    <div class="search-modal" role="dialog" aria-modal="true" aria-label="Search chats">
+      <div class="search-input-wrap"><svg class="icon"><use href="#i-search"></use></svg><input id="searchInput" type="search" placeholder="Search your chats…" autocomplete="off" /><button class="icon-button" id="closeSearchButton" aria-label="Close search"><svg class="icon icon-sm"><use href="#i-close"></use></svg></button></div>
+      <div class="search-results" id="searchResults"></div>
+      <div class="search-footer"><span>↑↓ to navigate · Enter to open</span><span>Esc to close</span></div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const $ = (selector, root = document) => root.querySelector(selector);
+      const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+
+      const state = {
+        responding: false,
+        model: 'nexis-ai',
+        theme: 'dark',
+        history: [],
+        attachments: [],
+        timer: null,
+        pro: false,
+        plan: 'free',
+        account: null,
+        apiKeys: [],
+        lastApiKey: '',
+        customLogo: '',
+        authMode: 'login',
+        videoUsage: 0,
+        videoLimit: 1,
+        videoRemaining: 1,
+        usage: 0,
+        limit: 50,
+        clientId: '',
+        upi: { upiId: '', upiName: '', proPrice: 100, proDays: 30 },
+        videoUrl: ''
+      };
+
+      const els = {
+        sidebar: $('#sidebar'),
+        sidebarOverlay: $('#sidebarOverlay'),
+        mobileMenuButton: $('#mobileMenuButton'),
+        newChatButton: $('#newChatButton'),
+        brandHome: $('#brandHome'),
+        brandMark: $('#brandMark'),
+        brandLogo: $('#brandLogo'),
+        topbarBrand: $('#topbarBrand'),
+        topbarBrandMark: $('#topbarBrandMark'),
+        topbarLogo: $('#topbarLogo'),
+        favicon: $('#favicon'),
+        logoInput: $('#logoInput'),
+        logoPreview: $('#logoPreview'),
+        uploadLogoButton: $('#uploadLogoButton'),
+        removeLogoButton: $('#removeLogoButton'),
+        logoSettings: $('#logoSettings'),
+        chatHistory: $('#chatHistory'),
+        clearHistoryButton: $('#clearHistoryButton'),
+        searchButton: $('#searchButton'),
+        libraryButton: $('#libraryButton'),
+        videoButton: $('#videoButton'),
+        upgradeButton: $('#upgradeButton'),
+        profileButton: $('#profileButton'),
+        profileAvatar: $('#profileAvatar'),
+        profileName: $('#profileName'),
+        modelButton: $('#modelButton'),
+        modelMenu: $('#modelMenu'),
+        modelLabel: $('#modelLabel'),
+        themeButton: $('#themeButton'),
+        shareButton: $('#shareButton'),
+        chatScroll: $('#chatScroll'),
+        welcome: $('#welcome'),
+        messages: $('#messages'),
+        composerForm: $('#composerForm'),
+        promptInput: $('#promptInput'),
+        sendButton: $('#sendButton'),
+        attachButton: $('#attachButton'),
+        fileInput: $('#fileInput'),
+        attachmentList: $('#attachmentList'),
+        toolsButton: $('#toolsButton'),
+        toast: $('#toast'),
+        toastText: $('#toastText'),
+        searchModal: $('#searchModal'),
+        searchInput: $('#searchInput'),
+        searchResults: $('#searchResults'),
+        closeSearchButton: $('#closeSearchButton'),
+        proModal: $('#proModal'),
+        closeProButton: $('#closeProButton'),
+        proCardTitle: $('#proCardTitle'),
+        proCardText: $('#proCardText'),
+        profilePlan: $('#profilePlan'),
+        usageNumber: $('#usageNumber'),
+        usageLimit: $('#usageLimit'),
+        usageBar: $('#usageBar'),
+        usagePercent: $('#usagePercent'),
+        proPrice: $('#proPrice'),
+        proDays: $('#proDays'),
+        upiId: $('#upiId'),
+        copyUpiButton: $('#copyUpiButton'),
+        upiPayLink: $('#upiPayLink'),
+        proRequestForm: $('#proRequestForm'),
+        proEmail: $('#proEmail'),
+        proUtr: $('#proUtr'),
+        proRequestStatus: $('#proRequestStatus'),
+        proActivateForm: $('#proActivateForm'),
+        proKeyInput: $('#proKeyInput'),
+        videoModal: $('#videoModal'),
+        closeVideoButton: $('#closeVideoButton'),
+        videoForm: $('#videoForm'),
+        videoPrompt: $('#videoPrompt'),
+        videoAspect: $('#videoAspect'),
+        videoDuration: $('#videoDuration'),
+        videoResolution: $('#videoResolution'),
+        videoSubmit: $('#videoSubmit'),
+        videoStatus: $('#videoStatus'),
+        videoPreview: $('#videoPreview'),
+        videoPlayer: $('#videoPlayer'),
+        videoDownload: $('#videoDownload'),
+        videoLimitNote: $('#videoLimitNote'),
+        authModal: $('#authModal'),
+        closeAuthButton: $('#closeAuthButton'),
+        authLoginTab: $('#authLoginTab'),
+        authSignupTab: $('#authSignupTab'),
+        authForm: $('#authForm'),
+        authEmail: $('#authEmail'),
+        authPassword: $('#authPassword'),
+        authConfirmField: $('#authConfirmField'),
+        authConfirm: $('#authConfirm'),
+        authSubmit: $('#authSubmit'),
+        authStatus: $('#authStatus'),
+        accountModal: $('#accountModal'),
+        closeAccountButton: $('#closeAccountButton'),
+        accountEmail: $('#accountEmail'),
+        accountPlan: $('#accountPlan'),
+        logoutButton: $('#logoutButton'),
+        manageApiButton: $('#manageApiButton'),
+        apiModal: $('#apiModal'),
+        closeApiButton: $('#closeApiButton'),
+        apiKeyForm: $('#apiKeyForm'),
+        apiKeyName: $('#apiKeyName'),
+        apiKeySubmit: $('#apiKeySubmit'),
+        newApiKeyBox: $('#newApiKeyBox'),
+        newApiKeyValue: $('#newApiKeyValue'),
+        copyApiKeyButton: $('#copyApiKeyButton'),
+        apiKeyList: $('#apiKeyList')
+      };
+
+      let toastTimer;
+      function toast(message) {
+        els.toastText.textContent = message;
+        els.toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2600);
+      }
+
+      function ensureClientId() {
+        try {
+          let id = localStorage.getItem('nexis-client-id');
+          if (!id) {
+            id = window.crypto && crypto.randomUUID ? crypto.randomUUID() : `client-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+            localStorage.setItem('nexis-client-id', id);
+          }
+          state.clientId = id;
+        } catch (_) {
+          state.clientId = `client-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        }
+      }
+
+      function apiHeaders(json = true) {
+        const headers = { 'x-client-id': state.clientId };
+        try {
+          const proKey = localStorage.getItem('nexis-pro-key');
+          if (proKey) headers['x-pro-key'] = proKey;
+        } catch (_) {}
+        if (json) headers['Content-Type'] = 'application/json';
+        return headers;
+      }
+
+      function updateUsageUI() {
+        els.usageNumber.textContent = String(state.usage);
+        els.usageLimit.textContent = String(state.limit);
+        const percent = state.limit ? Math.min(100, Math.round((state.usage / state.limit) * 100)) : 0;
+        els.usagePercent.textContent = `${percent}%`;
+        els.usageBar.style.width = `${percent}%`;
+        els.profilePlan.textContent = state.plan === 'owner' ? 'Owner · Lifetime Pro' : (state.pro ? 'Pro plan' : 'Free plan');
+        if (state.plan === 'owner' && !state.account) {
+          els.profileName.textContent = 'Owner';
+          els.profileAvatar.textContent = 'NS';
+        }
+        if (state.plan === 'owner') {
+          els.proCardTitle.innerHTML = '<svg class="icon icon-sm"><use href="#i-crown"></use></svg> Owner Access Active';
+          els.proCardText.textContent = 'Owner access is active from your signed-in account. No key needed.';
+          $('#upgradeButton').textContent = 'Owner Active ✓';
+          $('#upgradeButton').disabled = true;
+        } else if (state.pro) {
+          els.proCardTitle.innerHTML = '<svg class="icon icon-sm"><use href="#i-crown"></use></svg> Nexis AI Pro Active';
+          els.proCardText.textContent = 'Pro is active on this browser. Enjoy all models and higher limits.';
+          $('#upgradeButton').textContent = 'Manage Pro';
+          $('#upgradeButton').disabled = false;
+        } else {
+          els.proCardTitle.innerHTML = '<svg class="icon icon-sm"><use href="#i-crown"></use></svg> Unlock Nexis AI Pro';
+          els.proCardText.textContent = 'More powerful models, longer chats, and priority creativity.';
+          $('#upgradeButton').textContent = 'Explore Pro';
+          $('#upgradeButton').disabled = false;
+        }
+        updateProfileUI();
+        updateVideoLimitUI();
+      }
+
+      function updateVideoLimitUI() {
+        if (state.plan === 'owner') {
+          els.videoLimitNote.textContent = 'Owner: unlimited videos · 5 per minute safety limit';
+        } else if (state.plan === 'pro') {
+          els.videoLimitNote.textContent = `Pro: ${state.videoRemaining ?? 30} of 30 videos left today`;
+        } else {
+          els.videoLimitNote.textContent = `Free: ${state.videoRemaining ?? 1} of 1 video left today`;
+        }
+      }
+
+      function updateProfileUI() {
+        els.manageApiButton.hidden = !state.account;
+        els.logoSettings.hidden = state.plan !== 'owner';
+        if (state.account && state.account.email) {
+          const name = state.account.email.split('@')[0];
+          els.profileName.textContent = name;
+          els.profileAvatar.textContent = name.slice(0, 1).toUpperCase();
+          els.profilePlan.textContent = state.plan === 'owner' ? 'Owner · Lifetime Pro' : (state.pro ? 'Pro plan' : 'Free plan');
+        if (state.plan === 'owner' && !state.account) {
+          els.profileName.textContent = 'Owner';
+          els.profileAvatar.textContent = 'NS';
+        }
+        } else {
+          els.profileName.textContent = 'Sign in';
+          els.profileAvatar.textContent = 'YOU';
+          els.profilePlan.textContent = 'Create account';
+        }
+      }
+
+      function setAuthMode(mode) {
+        state.authMode = mode === 'signup' ? 'signup' : 'login';
+        const signup = state.authMode === 'signup';
+        els.authLoginTab.classList.toggle('active', !signup);
+        els.authSignupTab.classList.toggle('active', signup);
+        els.authConfirmField.hidden = !signup;
+        els.authConfirm.required = signup;
+        els.authPassword.autocomplete = signup ? 'new-password' : 'current-password';
+        els.authSubmit.textContent = signup ? 'Create account' : 'Sign in';
+        els.authStatus.classList.remove('show', 'error');
+      }
+
+      function openAuthModal(mode = 'login') {
+        closeSidebar();
+        setAuthMode(mode);
+        els.authModal.hidden = false;
+        requestAnimationFrame(() => els.authEmail.focus());
+      }
+
+      function closeAuthModal() {
+        els.authModal.hidden = true;
+        els.authStatus.classList.remove('show', 'error');
+      }
+
+      function openAccountModal() {
+        if (!state.account) {
+          openAuthModal();
+          return;
+        }
+        els.accountEmail.textContent = state.account.email;
+        els.accountPlan.textContent = state.plan === 'owner' ? 'Owner · Lifetime Pro' : (state.pro ? 'Pro' : 'Free');
+        els.manageApiButton.hidden = false;
+        els.logoSettings.hidden = state.plan !== 'owner';
+        els.accountModal.hidden = false;
+      }
+
+      function closeAccountModal() {
+        els.accountModal.hidden = true;
+      }
+
+      async function loadApiKeys() {
+        try {
+          const response = await fetch('/api/keys', { headers: apiHeaders(false), cache: 'no-store' });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.error || 'Could not load API keys.');
+          state.apiKeys = Array.isArray(data.keys) ? data.keys : [];
+          renderApiKeys();
+        } catch (error) {
+          toast(error.message);
+        }
+      }
+
+      function renderApiKeys() {
+        els.apiKeyList.innerHTML = '';
+        if (!state.apiKeys.length) {
+          const empty = document.createElement('div');
+          empty.className = 'pro-help';
+          empty.style.textAlign = 'left';
+          empty.textContent = 'No API keys yet. Create one below.';
+          els.apiKeyList.appendChild(empty);
+          return;
+        }
+        state.apiKeys.forEach(key => {
+          const row = document.createElement('div');
+          row.className = 'api-key-row';
+          const info = document.createElement('div');
+          info.className = 'api-key-info';
+          const name = document.createElement('strong');
+          name.textContent = key.name;
+          const meta = document.createElement('small');
+          meta.textContent = `${key.prefix}… · created ${new Date(key.createdAt).toLocaleDateString()}`;
+          info.append(name, meta);
+          const revoke = document.createElement('button');
+          revoke.type = 'button';
+          revoke.className = 'api-key-revoke';
+          revoke.textContent = 'Revoke';
+          revoke.addEventListener('click', () => revokeApiKey(key.id));
+          row.append(info, revoke);
+          els.apiKeyList.appendChild(row);
+        });
+      }
+
+      function openApiModal() {
+        if (!state.account) {
+          openAuthModal();
+          return;
+        }
+        state.lastApiKey = '';
+        els.newApiKeyBox.hidden = true;
+        els.newApiKeyValue.textContent = '';
+        els.apiModal.hidden = false;
+        loadApiKeys();
+      }
+
+      function closeApiModal() {
+        els.apiModal.hidden = true;
+      }
+
+      async function revokeApiKey(id) {
+        if (!window.confirm('Revoke this API key? It will stop working immediately.')) return;
+        try {
+          const response = await fetch(`/api/keys/${encodeURIComponent(id)}`, { method: 'DELETE', headers: apiHeaders(false) });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.error || 'Could not revoke API key.');
+          await loadApiKeys();
+          toast('API key revoked');
+        } catch (error) {
+          toast(error.message);
+        }
+      }
+
+      async function loadSession() {
+        try {
+          const response = await fetch('/api/session', { headers: apiHeaders(false), cache: 'no-store' });
+          if (!response.ok) return;
+          const data = await response.json();
+          state.pro = Boolean(data.pro);
+          state.plan = String(data.plan || (state.pro ? 'pro' : 'free'));
+          state.account = data.account || null;
+          state.usage = Number(data.usage || 0);
+          state.limit = Number(data.limit || 50);
+          state.videoUsage = Number(data.videoUsage || 0);
+          state.videoLimit = data.videoLimit === null ? null : Number(data.videoLimit ?? 1);
+          state.videoRemaining = data.videoRemaining === null ? null : Number(data.videoRemaining ?? 1);
+          if (!state.pro && state.model === 'nexis-ai') {
+            state.model = 'gemini-3.1-flash-lite';
+            els.modelLabel.textContent = 'Gemini 3.1 Flash-Lite';
+            $$('.model-option').forEach(option => option.classList.toggle('selected', option.dataset.model === state.model));
+          }
+          updateUsageUI();
+        } catch (_) {}
+      }
+
+      async function loadProConfig() {
+        try {
+          const response = await fetch('/api/config', { cache: 'no-store' });
+          if (!response.ok) return;
+          const data = await response.json();
+          state.upi = {
+            upiId: String(data.upiId || ''),
+            upiName: String(data.upiName || ''),
+            proPrice: Number(data.proPrice ?? 100),
+            proDays: Number(data.proDays || 30)
+          };
+          els.proPrice.textContent = String(state.upi.proPrice);
+          const isFree = state.upi.proPrice <= 0;
+          $('#upiSectionTitle').style.display = isFree ? 'none' : '';
+          $('#upiBox').style.display = isFree ? 'none' : '';
+          $('#utrSectionTitle').style.display = isFree ? 'none' : '';
+          els.proRequestForm.style.display = isFree ? 'none' : '';
+          $('#freeProMessage').style.display = isFree ? 'block' : 'none';
+          els.proDays.textContent = String(state.upi.proDays);
+          if (state.upi.upiId) {
+            els.upiId.textContent = state.upi.upiId;
+            const uri = `upi://pay?pa=${encodeURIComponent(state.upi.upiId)}&pn=${encodeURIComponent(state.upi.upiName || 'Nexis AI')}&am=${state.upi.proPrice}&cu=INR&tn=${encodeURIComponent('Nexis AI Pro')}`;
+            els.upiPayLink.href = uri;
+            els.upiPayLink.removeAttribute('aria-disabled');
+          } else {
+            els.upiId.textContent = 'UPI ID not configured';
+            els.upiPayLink.href = '#';
+            els.upiPayLink.setAttribute('aria-disabled', 'true');
+          }
+        } catch (_) {}
+      }
+
+      function openProModal() {
+        els.proModal.hidden = false;
+        requestAnimationFrame(() => els.proEmail.focus());
+      }
+
+      function closeProModal() {
+        els.proModal.hidden = true;
+      }
+
+      function openVideoModal() {
+        closeSidebar();
+        els.videoModal.hidden = false;
+        requestAnimationFrame(() => els.videoPrompt.focus());
+      }
+
+      function closeVideoModal() {
+        els.videoModal.hidden = true;
+        if (state.videoUrl) {
+          URL.revokeObjectURL(state.videoUrl);
+          state.videoUrl = '';
+          els.videoPlayer.removeAttribute('src');
+          els.videoPlayer.load();
+          els.videoPreview.hidden = true;
+        }
+      }
+
+      function icon(name, className = 'icon') {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('class', className);
+        svg.setAttribute('aria-hidden', 'true');
+        const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+        use.setAttribute('href', `#i-${name}`);
+        svg.appendChild(use);
+        return svg;
+      }
+
+      function setTheme(theme) {
+        state.theme = theme;
+        document.body.classList.toggle('light', theme === 'light');
+        els.themeButton.innerHTML = '';
+        els.themeButton.appendChild(icon(theme === 'light' ? 'moon' : 'sun'));
+        try { localStorage.setItem('nexis-theme', theme); } catch (_) {}
+      }
+
+      function openSidebar() {
+        els.sidebar.classList.add('open');
+        els.sidebarOverlay.classList.add('show');
+      }
+      function closeSidebar() {
+        els.sidebar.classList.remove('open');
+        els.sidebarOverlay.classList.remove('show');
+      }
+
+      const DEFAULT_FAVICON = els.favicon.href;
+
+      function applyCustomLogo(dataUrl) {
+        const logo = typeof dataUrl === 'string' && dataUrl.startsWith('data:image/') ? dataUrl : '';
+        state.customLogo = logo;
+        [els.brandLogo, els.topbarLogo, els.logoPreview].forEach(image => {
+          image.hidden = !logo;
+          if (logo) image.src = logo;
+          else image.removeAttribute('src');
+        });
+        els.brandMark.hidden = Boolean(logo);
+        els.topbarBrandMark.hidden = Boolean(logo);
+        els.favicon.href = logo || DEFAULT_FAVICON;
+      }
+
+      async function loadCustomLogo() {
+        try {
+          const response = await fetch('/api/branding', { cache: 'no-store' });
+          if (!response.ok) return;
+          const data = await response.json();
+          applyCustomLogo(data.logo || '');
+        } catch (_) {}
+      }
+
+      async function handleLogoUpload(file) {
+        if (!file) return;
+        const allowed = ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'];
+        if (!allowed.includes(file.type)) {
+          toast('Choose a PNG, JPG, WebP, or SVG image');
+          return;
+        }
+        if (file.size > 1024 * 1024) {
+          toast('Logo must be smaller than 1 MB');
+          return;
+        }
+        try {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(file);
+          });
+          const response = await fetch('/api/branding', {
+            method: 'POST',
+            headers: apiHeaders(true),
+            body: JSON.stringify({ logo: dataUrl })
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.error || 'Could not save site logo.');
+          applyCustomLogo(data.logo || dataUrl);
+          toast('Site logo updated for everyone');
+        } catch (error) {
+          toast(error.message || 'Could not save site logo');
+        }
+      }
+
+      async function removeCustomLogo() {
+        try {
+          const response = await fetch('/api/branding', { method: 'DELETE', headers: apiHeaders(false) });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.error || 'Could not remove site logo.');
+          applyCustomLogo('');
+          toast('Site logo removed for everyone');
+        } catch (error) {
+          toast(error.message || 'Could not remove site logo');
+        }
+      }
+
+      function formatBytes(bytes) {
+        if (!bytes) return '0 B';
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+      }
+
+      function readFileAsBase64(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const result = String(reader.result || '');
+            const comma = result.indexOf(',');
+            resolve(comma >= 0 ? result.slice(comma + 1) : result);
+          };
+          reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
+          reader.readAsDataURL(file);
+        });
+      }
+
+      async function addFiles(fileList) {
+        const files = [...fileList];
+        if (!files.length) return;
+        const allowed = ['text/plain', 'text/markdown', 'text/csv', 'application/json', 'application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
+        const selected = [];
+        for (const file of files) {
+          if (state.attachments.length + selected.length >= 5) {
+            toast('You can attach up to 5 files');
+            break;
+          }
+          if (!allowed.includes(file.type)) {
+            toast(`Unsupported file type: ${file.name}`);
+            continue;
+          }
+          if (file.size > 5 * 1024 * 1024) {
+            toast(`${file.name} is larger than 5 MB`);
+            continue;
+          }
+          selected.push(file);
+        }
+        const totalExisting = state.attachments.reduce((sum, file) => sum + file.size, 0);
+        const totalNew = selected.reduce((sum, file) => sum + file.size, 0);
+        if (totalExisting + totalNew > 10 * 1024 * 1024) {
+          toast('Total attachments must be 10 MB or less');
+          return;
+        }
+        for (const file of selected) {
+          try {
+            const data = await readFileAsBase64(file);
+            state.attachments.push({ name: file.name, type: file.type, size: file.size, data });
+          } catch (error) {
+            toast(error.message);
+          }
+        }
+        renderAttachments();
+        updateComposerState();
+      }
+
+      function renderAttachments() {
+        els.attachmentList.innerHTML = '';
+        state.attachments.forEach((attachment, index) => {
+          const chip = document.createElement('div');
+          chip.className = 'attachment-chip';
+          chip.appendChild(icon('paperclip', 'icon'));
+          const name = document.createElement('span');
+          name.textContent = attachment.name;
+          name.title = attachment.name;
+          const size = document.createElement('small');
+          size.textContent = formatBytes(attachment.size);
+          const remove = document.createElement('button');
+          remove.type = 'button';
+          remove.className = 'attachment-remove';
+          remove.title = `Remove ${attachment.name}`;
+          remove.setAttribute('aria-label', `Remove ${attachment.name}`);
+          remove.appendChild(icon('close', 'icon'));
+          remove.addEventListener('click', () => {
+            state.attachments.splice(index, 1);
+            renderAttachments();
+            updateComposerState();
+          });
+          chip.append(name, size, remove);
+          els.attachmentList.appendChild(chip);
+        });
+      }
+
+      function updateComposerState() {
+        const hasText = els.promptInput.value.trim().length > 0;
+        els.sendButton.disabled = (!hasText && state.attachments.length === 0) || state.responding;
+        els.promptInput.style.height = 'auto';
+        els.promptInput.style.height = `${Math.min(els.promptInput.scrollHeight, 140)}px`;
+      }
+
+      function scrollToBottom() {
+        requestAnimationFrame(() => {
+          els.chatScroll.scrollTop = els.chatScroll.scrollHeight;
+        });
+      }
+
+      function addMessage(role, text, animate = true, attachments = []) {
+        const message = document.createElement('article');
+        message.className = `message ${role}`;
+        if (!animate) message.style.animation = 'none';
+
+        const avatar = document.createElement('div');
+        avatar.className = 'message-avatar';
+        if (role === 'ai') avatar.appendChild(icon('spark', 'icon icon-sm'));
+        else avatar.textContent = 'YOU';
+
+        const body = document.createElement('div');
+        body.className = 'message-body';
+        const name = document.createElement('div');
+        name.className = 'message-name';
+        name.textContent = role === 'ai' ? els.modelLabel.textContent : 'You';
+        const content = document.createElement('div');
+        content.className = 'message-content';
+        if (attachments.length) {
+          const list = document.createElement('div');
+          list.className = 'message-attachments';
+          attachments.forEach(attachment => {
+            const item = document.createElement('div');
+            item.className = 'message-attachment';
+            item.appendChild(icon('paperclip', 'icon'));
+            const label = document.createElement('span');
+            label.textContent = attachment.name;
+            item.appendChild(label);
+            list.appendChild(item);
+          });
+          content.appendChild(list);
+        }
+        content.appendChild(document.createTextNode(text));
+        body.append(name, content);
+
+        if (role === 'ai') {
+          const actions = document.createElement('div');
+          actions.className = 'message-actions';
+          const copy = document.createElement('button');
+          copy.type = 'button';
+          copy.className = 'message-action';
+          copy.title = 'Copy response';
+          copy.setAttribute('aria-label', 'Copy response');
+          copy.appendChild(icon('copy', 'icon'));
+          copy.addEventListener('click', async () => {
+            try {
+              await navigator.clipboard.writeText(text);
+              toast('Response copied');
+            } catch (_) {
+              toast('Copy is not available in this browser');
+            }
+          });
+          actions.appendChild(copy);
+          body.appendChild(actions);
+        }
+
+        message.append(avatar, body);
+        els.messages.appendChild(message);
+        els.welcome.style.display = 'none';
+        els.messages.classList.add('visible');
+        scrollToBottom();
+        return message;
+      }
+
+      function showTyping() {
+        const message = document.createElement('article');
+        message.className = 'message ai';
+        message.id = 'typingMessage';
+        const avatar = document.createElement('div');
+        avatar.className = 'message-avatar';
+        avatar.appendChild(icon('spark', 'icon icon-sm'));
+        const body = document.createElement('div');
+        body.className = 'message-body';
+        const name = document.createElement('div');
+        name.className = 'message-name';
+        name.textContent = els.modelLabel.textContent;
+        const content = document.createElement('div');
+        content.className = 'message-content typing-content';
+        content.innerHTML = '<span></span><span></span><span></span>';
+        body.append(name, content);
+        message.append(avatar, body);
+        els.messages.appendChild(message);
+        scrollToBottom();
+      }
+
+      async function requestAI(messages, attachments = []) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 65000);
+        try {
+          const response = await fetch('/api/chat', {
+            method: 'POST',
+            headers: apiHeaders(true),
+            body: JSON.stringify({ model: state.model, messages, attachments }),
+            signal: controller.signal
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) {
+            const error = new Error(data.error || `AI backend returned HTTP ${response.status}.`);
+            error.code = data.code || '';
+            throw error;
+          }
+          if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('The AI provider returned an empty response.');
+          if (data.usage !== undefined) {
+            state.usage = Number(data.usage || 0);
+            state.limit = Number(data.limit || state.limit);
+            updateUsageUI();
+          }
+          return data.reply.trim();
+        } finally {
+          clearTimeout(timeout);
+        }
+      }
+
+      async function sendPrompt(rawPrompt) {
+        const attachments = state.attachments.slice();
+        const text = rawPrompt.trim() || (attachments.length ? 'Please review the attached file(s).' : '');
+        if ((!text && !attachments.length) || state.responding) return;
+        state.responding = true;
+        els.promptInput.value = '';
+        state.attachments = [];
+        renderAttachments();
+        updateComposerState();
+        state.history.push({ role: 'user', content: text });
+        addMessage('user', text, true, attachments);
+        showTyping();
+
+        try {
+          const reply = await requestAI(state.history, attachments);
+          state.history.push({ role: 'assistant', content: reply });
+          const typing = $('#typingMessage');
+          if (typing) typing.remove();
+          addMessage('ai', reply);
+        } catch (error) {
+          const typing = $('#typingMessage');
+          if (typing) typing.remove();
+          state.history.pop();
+          if (attachments.length) {
+            state.attachments = attachments;
+            renderAttachments();
+            updateComposerState();
+          }
+          if (error.code === 'PRO_REQUIRED') {
+            addMessage('ai', 'This model is available on Nexis AI Pro. Upgrade to unlock Claude and Grok.');
+            openProModal();
+            return;
+          }
+          if (error.code === 'LIMIT_REACHED') {
+            addMessage('ai', error.message);
+            if (!state.pro) openProModal();
+            return;
+          }
+          const detail = window.location.protocol === 'file:'
+            ? 'The live AI backend is not available in file preview. Run the included server.js with your API keys, then open the site through localhost.'
+            : (error.name === 'AbortError' ? 'The AI provider took too long to respond. Please try again.' : error.message);
+          addMessage('ai', `The AI provider could not complete this request.\n\n${detail}`);
+        } finally {
+          state.responding = false;
+          updateComposerState();
+          els.promptInput.focus();
+        }
+      }
+
+      function newChat() {
+        clearTimeout(state.timer);
+        state.responding = false;
+        state.history = [];
+        els.messages.innerHTML = '';
+        els.messages.classList.remove('visible');
+        els.welcome.style.display = '';
+        els.promptInput.value = '';
+        state.attachments = [];
+        renderAttachments();
+        $$('.history-item').forEach(item => item.classList.remove('active'));
+        updateComposerState();
+        closeSidebar();
+        els.promptInput.focus();
+      }
+
+      function loadRecentChat(prompt) {
+        newChat();
+        sendPrompt(prompt);
+      }
+
+      function renderSearchResults(query = '') {
+        const items = $$('.history-item').filter(item => item.textContent.toLowerCase().includes(query.toLowerCase()));
+        els.searchResults.innerHTML = '';
+        if (!items.length) {
+          const empty = document.createElement('div');
+          empty.className = 'search-empty';
+          empty.textContent = 'No matching chats found.';
+          els.searchResults.appendChild(empty);
+          return;
+        }
+        items.forEach(item => {
+          const button = document.createElement('button');
+          button.className = 'search-result';
+          button.appendChild(icon('chat', 'icon'));
+          const label = document.createElement('span');
+          label.textContent = item.querySelector('span').textContent;
+          button.appendChild(label);
+          button.addEventListener('click', () => {
+            closeSearch();
+            loadRecentChat(item.dataset.prompt);
+          });
+          els.searchResults.appendChild(button);
+        });
+      }
+
+      function openSearch() {
+        els.searchModal.hidden = false;
+        els.searchInput.value = '';
+        renderSearchResults();
+        requestAnimationFrame(() => els.searchInput.focus());
+      }
+      function closeSearch() {
+        els.searchModal.hidden = true;
+      }
+
+      els.promptInput.addEventListener('input', updateComposerState);
+      els.promptInput.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && !event.shiftKey) {
+          event.preventDefault();
+          sendPrompt(els.promptInput.value);
+        }
+      });
+      els.composerForm.addEventListener('submit', event => {
+        event.preventDefault();
+        sendPrompt(els.promptInput.value);
+      });
+
+      $$('[data-prompt]').forEach(button => {
+        button.addEventListener('click', () => {
+          closeSidebar();
+          sendPrompt(button.dataset.prompt);
+        });
+      });
+
+      els.newChatButton.addEventListener('click', newChat);
+      els.brandHome.addEventListener('click', event => { event.preventDefault(); newChat(); });
+      els.topbarBrand.addEventListener('click', () => newChat());
+      els.uploadLogoButton.addEventListener('click', () => els.logoInput.click());
+      els.logoInput.addEventListener('change', async () => {
+        const file = els.logoInput.files?.[0];
+        await handleLogoUpload(file);
+        els.logoInput.value = '';
+      });
+      els.removeLogoButton.addEventListener('click', removeCustomLogo);
+      els.mobileMenuButton.addEventListener('click', openSidebar);
+      els.sidebarOverlay.addEventListener('click', closeSidebar);
+
+      els.chatHistory.addEventListener('click', event => {
+        const item = event.target.closest('.history-item');
+        if (!item) return;
+        $$('.history-item').forEach(entry => entry.classList.remove('active'));
+        item.classList.add('active');
+        loadRecentChat(item.dataset.prompt);
+      });
+
+      els.clearHistoryButton.addEventListener('click', () => {
+        els.chatHistory.innerHTML = '<div style="padding:12px 10px;color:var(--muted);font-size:11px;line-height:1.5">No recent chats. Start a new conversation.</div>';
+        toast('Recent chats cleared');
+      });
+
+      els.searchButton.addEventListener('click', openSearch);
+      els.libraryButton.addEventListener('click', () => {
+        closeSidebar();
+        toast('Prompt library: choose a starter card to begin');
+        els.welcome.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      els.videoButton.addEventListener('click', openVideoModal);
+      els.upgradeButton.addEventListener('click', () => {
+        if (state.plan === 'owner') { toast('Owner access is already active'); return; }
+        loadProConfig();
+        openProModal();
+      });
+      els.profileButton.addEventListener('click', openAccountModal);
+      els.closeAuthButton.addEventListener('click', closeAuthModal);
+      els.authModal.addEventListener('click', event => { if (event.target === els.authModal) closeAuthModal(); });
+      els.authLoginTab.addEventListener('click', () => setAuthMode('login'));
+      els.authSignupTab.addEventListener('click', () => setAuthMode('signup'));
+      els.closeAccountButton.addEventListener('click', closeAccountModal);
+      els.accountModal.addEventListener('click', event => { if (event.target === els.accountModal) closeAccountModal(); });
+      els.manageApiButton.addEventListener('click', openApiModal);
+      els.closeApiButton.addEventListener('click', closeApiModal);
+      els.apiModal.addEventListener('click', event => { if (event.target === els.apiModal) closeApiModal(); });
+
+      els.closeProButton.addEventListener('click', closeProModal);
+      els.closeVideoButton.addEventListener('click', closeVideoModal);
+      els.videoModal.addEventListener('click', event => { if (event.target === els.videoModal) closeVideoModal(); });
+      els.proModal.addEventListener('click', event => { if (event.target === els.proModal) closeProModal(); });
+      els.upiPayLink.addEventListener('click', event => {
+        if (!state.upi.upiId) {
+          event.preventDefault();
+          toast('UPI ID is not configured yet');
+        }
+      });
+      els.copyUpiButton.addEventListener('click', async () => {
+        if (!state.upi.upiId) {
+          toast('UPI ID is not configured yet');
+          return;
+        }
+        try {
+          await navigator.clipboard.writeText(state.upi.upiId);
+          toast('UPI ID copied');
+        } catch (_) {
+          toast('Could not copy automatically. Select the UPI ID and copy it.');
+        }
+      });
+
+      els.proRequestForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        const button = els.proRequestForm.querySelector('button[type="submit"]');
+        const email = els.proEmail.value.trim();
+        const utr = els.proUtr.value.trim();
+        button.disabled = true;
+        els.proRequestStatus.classList.remove('show');
+        try {
+          const response = await fetch('/api/pro/request', {
+            method: 'POST',
+            headers: apiHeaders(true),
+            body: JSON.stringify({ email, utr })
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.error || 'Could not submit the payment request.');
+          els.proRequestStatus.textContent = data.message || 'Payment request submitted.';
+          els.proRequestStatus.classList.add('show');
+          els.proUtr.value = '';
+          toast('Payment reference submitted');
+        } catch (error) {
+          els.proRequestStatus.textContent = error.message;
+          els.proRequestStatus.classList.add('show');
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      els.proActivateForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        const button = els.proActivateForm.querySelector('button[type="submit"]');
+        const key = els.proKeyInput.value.trim();
+        button.disabled = true;
+        try {
+          const response = await fetch('/api/pro/validate', {
+            method: 'POST',
+            headers: apiHeaders(true),
+            body: JSON.stringify({ key })
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || !data.pro) throw new Error(data.error || 'Invalid or expired Pro key.');
+          try { localStorage.setItem('nexis-pro-key', key); } catch (_) {}
+          await loadSession();
+          closeProModal();
+          toast('Nexis AI Pro activated');
+        } catch (error) {
+          toast(error.message);
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      els.apiKeyForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        els.apiKeySubmit.disabled = true;
+        try {
+          const response = await fetch('/api/keys', {
+            method: 'POST',
+            headers: apiHeaders(true),
+            body: JSON.stringify({ name: els.apiKeyName.value.trim() })
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.error || 'Could not create API key.');
+          state.lastApiKey = data.key;
+          els.newApiKeyValue.textContent = data.key;
+          els.newApiKeyBox.hidden = false;
+          els.apiKeyName.value = '';
+          await loadApiKeys();
+          toast('API key created');
+        } catch (error) {
+          toast(error.message);
+        } finally {
+          els.apiKeySubmit.disabled = false;
+        }
+      });
+
+      els.copyApiKeyButton.addEventListener('click', async () => {
+        if (!state.lastApiKey) return;
+        try {
+          await navigator.clipboard.writeText(state.lastApiKey);
+          toast('API key copied');
+        } catch (_) {
+          toast('Select the API key and copy it manually');
+        }
+      });
+
+      els.authForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        const email = els.authEmail.value.trim();
+        const password = els.authPassword.value;
+        const confirm = els.authConfirm.value;
+        if (state.authMode === 'signup' && password !== confirm) {
+          els.authStatus.textContent = 'Passwords do not match.';
+          els.authStatus.classList.add('show', 'error');
+          return;
+        }
+        els.authSubmit.disabled = true;
+        els.authStatus.classList.remove('show', 'error');
+        try {
+          const endpoint = state.authMode === 'signup' ? '/api/auth/signup' : '/api/auth/login';
+          const response = await fetch(endpoint, {
+            method: 'POST',
+            headers: apiHeaders(true),
+            credentials: 'same-origin',
+            body: JSON.stringify({ email, password })
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.error || 'Could not sign in.');
+          await loadSession();
+          closeAuthModal();
+          els.authForm.reset();
+          toast(state.authMode === 'signup' ? 'Account created' : 'Signed in');
+        } catch (error) {
+          els.authStatus.textContent = error.message;
+          els.authStatus.classList.add('show', 'error');
+        } finally {
+          els.authSubmit.disabled = false;
+        }
+      });
+
+      els.logoutButton.addEventListener('click', async () => {
+        els.logoutButton.disabled = true;
+        try {
+          await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+          state.account = null;
+          await loadSession();
+          closeAccountModal();
+          toast('Signed out');
+        } catch (_) {
+          toast('Could not sign out. Please try again.');
+        } finally {
+          els.logoutButton.disabled = false;
+        }
+      });
+
+      els.videoForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (state.plan !== 'owner' && state.videoRemaining !== null && state.videoRemaining <= 0) {
+          toast(state.plan === 'pro' ? 'Daily Pro video limit reached' : 'Free plan includes 1 video per day');
+          return;
+        }
+        const prompt = els.videoPrompt.value.trim();
+        if (!prompt) {
+          toast('Enter a video prompt');
+          return;
+        }
+        els.videoSubmit.disabled = true;
+        els.videoSubmit.textContent = 'Generating…';
+        els.videoStatus.classList.remove('show', 'error');
+        try {
+          const response = await fetch('/api/video', {
+            method: 'POST',
+            headers: apiHeaders(true),
+            body: JSON.stringify({
+              prompt,
+              aspectRatio: els.videoAspect.value,
+              duration: Number(els.videoDuration.value),
+              resolution: els.videoResolution.value
+            })
+          });
+          if (!response.ok) {
+            const data = await response.json().catch(() => ({}));
+            throw new Error(data.error || 'Video generation failed.');
+          }
+          const blob = await response.blob();
+          const usageHeader = response.headers.get('X-Video-Usage');
+          const limitHeader = response.headers.get('X-Video-Limit');
+          if (usageHeader) state.videoUsage = Number(usageHeader);
+          if (limitHeader === 'unlimited') {
+            state.videoLimit = null;
+            state.videoRemaining = null;
+          } else if (limitHeader) {
+            state.videoLimit = Number(limitHeader);
+            state.videoRemaining = Math.max(0, state.videoLimit - state.videoUsage);
+          }
+          updateVideoLimitUI();
+          if (state.videoUrl) URL.revokeObjectURL(state.videoUrl);
+          state.videoUrl = URL.createObjectURL(blob);
+          els.videoPlayer.src = state.videoUrl;
+          els.videoDownload.href = state.videoUrl;
+          els.videoPreview.hidden = false;
+          els.videoStatus.textContent = state.plan === 'owner' ? 'Your video is ready. Owner access is unlimited.' : `Your video is ready. ${state.videoRemaining} video(s) left today.`;
+          els.videoStatus.classList.add('show');
+          await loadSession();
+        } catch (error) {
+          els.videoStatus.textContent = error.message;
+          els.videoStatus.classList.add('show', 'error');
+        } finally {
+          els.videoSubmit.disabled = false;
+          els.videoSubmit.textContent = 'Generate video';
+        }
+      });
+
+      els.modelButton.addEventListener('click', event => {
+        event.stopPropagation();
+        const isOpen = !els.modelMenu.hidden;
+        els.modelMenu.hidden = isOpen;
+        els.modelButton.setAttribute('aria-expanded', String(!isOpen));
+      });
+      $$('.model-option').forEach(option => {
+        option.addEventListener('click', () => {
+          if (option.dataset.pro === 'true' && !state.pro) {
+            toast('This model requires Nexis AI Pro');
+            openProModal();
+            return;
+          }
+          state.model = option.dataset.model;
+          els.modelLabel.textContent = option.querySelector('strong').textContent;
+          $$('.model-option').forEach(item => item.classList.toggle('selected', item === option));
+          els.modelMenu.hidden = true;
+          els.modelButton.setAttribute('aria-expanded', 'false');
+          toast(`${els.modelLabel.textContent} selected`);
+        });
+      });
+      document.addEventListener('click', event => {
+        if (!event.target.closest('.model-wrap')) {
+          els.modelMenu.hidden = true;
+          els.modelButton.setAttribute('aria-expanded', 'false');
+        }
+      });
+
+      els.themeButton.addEventListener('click', () => setTheme(state.theme === 'dark' ? 'light' : 'dark'));
+      els.shareButton.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(window.location.href);
+          toast('Page link copied');
+        } catch (_) {
+          toast('Sharing is not available in this browser');
+        }
+      });
+      els.attachButton.addEventListener('click', () => els.fileInput.click());
+      els.fileInput.addEventListener('change', async () => {
+        await addFiles(els.fileInput.files);
+        els.fileInput.value = '';
+      });
+      els.toolsButton.addEventListener('click', () => toast('Choose a tool from the Creative toolkit'));
+
+      els.searchInput.addEventListener('input', () => renderSearchResults(els.searchInput.value));
+      els.closeSearchButton.addEventListener('click', closeSearch);
+      els.searchModal.addEventListener('click', event => { if (event.target === els.searchModal) closeSearch(); });
+
+      document.addEventListener('keydown', event => {
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+          event.preventDefault();
+          openSearch();
+        }
+        if (event.key === 'Escape') {
+          closeSearch();
+          closeProModal();
+          closeVideoModal();
+          closeAuthModal();
+          closeAccountModal();
+          closeApiModal();
+          closeSidebar();
+          els.modelMenu.hidden = true;
+          els.modelButton.setAttribute('aria-expanded', 'false');
+        }
+      });
+
+      try {
+        const savedTheme = localStorage.getItem('nexis-theme');
+        if (savedTheme === 'light' || savedTheme === 'dark') setTheme(savedTheme);
+        else setTheme('dark');
+      } catch (_) { setTheme('dark'); }
+
+      async function checkBackendHealth() {
+        const text = $('#connectionText');
+        try {
+          const response = await fetch('/api/health', { cache: 'no-store' });
+          if (!response.ok) throw new Error('Backend unavailable');
+          const data = await response.json();
+          const configured = Array.isArray(data.providers) && data.providers.some(provider => provider.configured);
+          text.textContent = configured ? 'Live AI' : 'Setup needed';
+        } catch (_) {
+          text.textContent = 'Backend offline';
+        }
+      }
+
+      ensureClientId();
+      loadCustomLogo();
+      updateUsageUI();
+      loadProConfig();
+      loadSession();
+      checkBackendHealth();
+      updateComposerState();
+    })();
+  </script>
+</body>
+</html>
