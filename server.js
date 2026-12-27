@@ -892,7 +892,7 @@ async function callGeminiVideo(prompt, options) {
         'x-goog-api-key': apiKey
       },
       body: JSON.stringify({
-        model: 'gemini-omni-1.2-flash',
+        model: options.model === 'nexis-omni-1.1' ? 'gemini-omni-1.1-flash' : 'gemini-omni-1.2-flash',
         input: prompt,
         response_format: {
           type: 'video',
@@ -914,8 +914,8 @@ async function callGeminiVideo(prompt, options) {
 
     if (!response.ok) {
       const detail = data?.error?.message || data?.message || `HTTP ${response.status}`;
-      console.error(`[Gemini Omni Flash] ${response.status}: ${String(detail).slice(0, 500)}`);
-      const error = new Error(`Gemini video generation failed: ${String(detail).slice(0, 300)}`);
+      console.error(`[${options.model === 'nexis-omni-1.1' ? 'Nexis 1.1 Omni' : 'Gemini Omni 1.2 Flash'}] ${response.status}: ${String(detail).slice(0, 500)}`);
+      const error = new Error(`${options.model === 'nexis-omni-1.1' ? 'Nexis 1.1 Omni' : 'Gemini Omni 1.2 Flash'} generation failed: ${String(detail).slice(0, 300)}`);
       error.statusCode = 502;
       throw error;
     }
@@ -1240,16 +1240,29 @@ const server = http.createServer(async (req, res) => {
       if (!prompt) throw new Error('Enter a video prompt.');
       if (prompt.length > 2000) throw new Error('Video prompt is too long. Keep it under 2,000 characters.');
       const aspectRatio = ['16:9', '9:16'].includes(body.aspectRatio) ? body.aspectRatio : '16:9';
-      const allowedResolutions = ['360p', '720p', '1080p', '1440p', '2K', '4K', '8K'];
-      const allowedDurations = [5, 10, 15, 20, 30, 40, 50, 60];
-      const resolution = allowedResolutions.includes(body.resolution) ? body.resolution : '360p';
-      const durationMinutes = allowedDurations.includes(Number(body.durationMinutes)) ? Number(body.durationMinutes) : 5;
+      const supportedResolutions = ['360p', '720p', '1080p', '4K'];
+      const requestedResolution = String(body.resolution || '360p');
+      if (!supportedResolutions.includes(requestedResolution)) {
+        sendJson(res, 400, { error: `Resolution ${requestedResolution} is not supported by the connected video provider. Supported: 360p, 720p, 1080p, 4K.` });
+        return;
+      }
+      const resolution = requestedResolution;
+      const durationSeconds = Number(body.durationSeconds);
+      const durationMinutes = Number(body.durationMinutes);
+      if (![5, 8, 10, 15].includes(durationSeconds)) {
+        const message = durationMinutes >= 5
+          ? 'Long-form minute videos require a long-form video provider. The connected provider supports 5–15 second clips.'
+          : 'Choose a supported duration: 5, 8, 10, or 15 seconds.';
+        sendJson(res, 400, { error: message });
+        return;
+      }
       if (session.plan === 'free' && resolution !== '360p') {
         sendJson(res, 403, { error: 'Free Video Studio supports 360p. Upgrade to Pro or Owner for higher resolutions.', code: 'PRO_REQUIRED' });
         return;
       }
-      const duration = durationMinutes * 60;
-      const video = await callGeminiVideo(prompt, { aspectRatio, resolution, duration });
+      const duration = durationSeconds;
+      const model = body.model === 'gemini-omni-1.2-flash' ? 'gemini-omni-1.2-flash' : 'nexis-omni-1.1';
+      const video = await callGeminiVideo(prompt, { aspectRatio, resolution, duration, model });
       const nextVideoUsage = incrementVideoUsage(getClientId(req));
       res.writeHead(200, {
         'Content-Type': 'video/mp4',

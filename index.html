@@ -1234,18 +1234,18 @@
         <button class="icon-button pro-modal-close" id="closeVideoButton" aria-label="Close Video Studio"><svg class="icon"><use href="#i-close"></use></svg></button>
         <div class="pro-modal-eyebrow"><svg class="icon"><use href="#i-video"></use></svg> Nexis AI Video Studio</div>
         <h2 id="videoModalTitle">Turn an idea into a video.</h2>
-        <p>Create videos from 5 to 60 minutes. Free uses 360p. Pro and Owner unlock 720p through 8K. Owner has lifetime unlimited creations. Long-form and 8K availability depends on the connected video provider.</p>
+        <p>Create videos from 5 to 60 minutes. Free uses 360p. Pro and Owner unlock 720p through 8K. Owner has lifetime unlimited creations. Choose Nexis 1.1 Omni or Gemini Omni 1.2 Flash. Working provider mode supports 5–15 second clips at 360p, 720p, 1080p, and 4K. Long-form minutes, 1440p, 2K, and 8K require a supported provider.</p>
       </div>
       <div class="pro-modal-body">
         <form id="videoForm">
           <div class="video-grid">
             <div class="field"><label for="videoPrompt">Video prompt</label><textarea id="videoPrompt" rows="4" maxlength="2000" placeholder="A cinematic drone shot over a neon city at night, rain, smooth camera movement…" required></textarea></div>
             <div class="field"><label for="videoAspect">Aspect ratio</label><select id="videoAspect"><option value="16:9">16:9 · Landscape</option><option value="9:16">9:16 · Portrait</option></select></div>
-            <div class="field"><label for="videoResolution">Resolution</label><select id="videoResolution"><option value="360p">360p · Free</option><option value="720p">720p · Pro</option><option value="1080p">1080p · Pro</option><option value="1440p">1440p · Pro</option><option value="2K">2K · Pro</option><option value="4K">4K · Pro</option><option value="8K">8K · Pro</option></select></div>
+            <div class="field"><label for="videoResolution">Resolution</label><select id="videoResolution"><option value="360p">360p · Free</option><option value="720p">720p · Pro</option><option value="1080p">1080p · Pro</option><option value="1440p" disabled>1440p · provider required</option><option value="2K" disabled>2K · provider required</option><option value="4K">4K · Pro</option><option value="8K" disabled>8K · provider required</option></select></div>
           </div>
           <div class="video-grid" style="margin-top:10px;grid-template-columns:.8fr 1.4fr .8fr">
-            <div class="field"><label for="videoDuration">Duration</label><select id="videoDuration"><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="20">20 minutes</option><option value="30">30 minutes</option><option value="40">40 minutes</option><option value="50">50 minutes</option><option value="60">60 minutes</option></select></div>
-            <div class="field"><label for="videoModel">Model</label><input id="videoModel" value="Gemini Omni 1.2 Flash" readonly /></div>
+            <div class="field"><label for="videoDuration">Duration</label><select id="videoDuration"><optgroup label="Working short clips"><option value="5">5 seconds</option><option value="8" selected>8 seconds</option><option value="10">10 seconds</option><option value="15">15 seconds</option></optgroup><optgroup label="Long-form minutes · provider required" disabled><option value="300" disabled>5 minutes</option><option value="600" disabled>10 minutes</option><option value="900" disabled>15 minutes</option><option value="1200" disabled>20 minutes</option><option value="1800" disabled>30 minutes</option><option value="2400" disabled>40 minutes</option><option value="3000" disabled>50 minutes</option><option value="3600" disabled>60 minutes</option></optgroup></select></div>
+            <div class="field"><label for="videoModel">Model</label><select id="videoModel"><option value="nexis-omni-1.1">Nexis 1.1 Omni</option><option value="gemini-omni-1.2-flash">Gemini Omni 1.2 Flash</option></select></div>
             <div class="field"><label>Audio</label><input value="Native audio" readonly /></div>
           </div>
           <div class="video-generate-row">
@@ -2600,7 +2600,8 @@
             body: JSON.stringify({
               prompt,
               aspectRatio: els.videoAspect.value,
-              durationMinutes: Number(els.videoDuration.value),
+              durationSeconds: Number(els.videoDuration.value),
+              model: els.videoModel.value,
               resolution: els.videoResolution.value
             })
           });
