@@ -1,0 +1,34 @@
+services:
+  - type: web
+    name: nexis-ai
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: XAI_API_KEY
+        sync: false
+      - key: UNCENSORED_API_KEY
+        sync: false
+      - key: UNCENSORED_MODEL
+        value: qwen-4-35b-a3b-uncensored
+      - key: OWNER_PRO_KEY
+        sync: false
+      - key: OWNER_EMAIL
+        sync: false
+      - key: UPI_ID
+        sync: false
+      - key: UPI_PAYEE_NAME
+        sync: false
+      - key: PRO_PRICE
+        value: 100
+      - key: PRO_DAYS
+        value: 30

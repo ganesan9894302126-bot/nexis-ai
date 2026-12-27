@@ -1,0 +1,21 @@
+PROJECT OWNERSHIP NOTICE
+
+Project: Nexis AI Website
+Delivered to: N. Sudhan
+
+The original website source code and visual design delivered in this bundle are provided for the recipient to own, modify, publish, sell, or redistribute as part of their own project.
+
+This includes:
+- server.js
+- The original backend integration code written for this website
+- The original layout, interface design, and manual Pro activation content
+
+The recipient may remove or replace the Nexis AI branding and use their own brand.
+
+This notice does not transfer ownership of:
+- Any third-party AI API or model
+- Any domain name or hosting account
+- Any future third-party assets, fonts, images, music, or code added later
+- Any trademarks belonging to other companies
+
+The included website connects to third-party AI providers through API keys supplied by the owner. This notice does not transfer ownership of those providers, models, API credits, or services.

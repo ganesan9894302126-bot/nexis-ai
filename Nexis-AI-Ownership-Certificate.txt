@@ -1,0 +1,23 @@
+NEXIS AI — PROJECT OWNERSHIP CERTIFICATE
+
+Issued: 27 December 2026
+Project: Nexis AI Fullstack
+Version: 1.0
+
+PROJECT OWNER
+N. Sudhan
+
+OWNERSHIP GRANT
+The original Nexis AI website source code, visual design, backend integration code, and documentation delivered in this project are transferred to the project owner.
+
+OWNER RIGHTS
+The owner may modify, publish, sell, rebrand, or redistribute the delivered Nexis AI project files. The owner may replace the Nexis AI name and visual identity with their own brand.
+
+SCOPE
+This certificate applies only to the original project files created and delivered for Nexis AI.
+
+EXCLUSIONS
+This certificate does not transfer ownership of OpenAI, Anthropic, xAI, their AI models, APIs, trademarks, hosting accounts, domains, API credits, or any third-party services. The Nexis AI name is a project brand; this document is not a trademark registration.
+
+PREPARED IN
+StepFun Studio
