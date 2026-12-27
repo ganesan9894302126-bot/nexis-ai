@@ -1,0 +1,1495 @@
+'use strict';
+
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+function loadEnv(filename = '.env') {
+  if (!fs.existsSync(filename)) return;
+  const lines = fs.readFileSync(filename, 'utf8').split(/\r?\n/);
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const separator = line.indexOf('=');
+    if (separator === -1) continue;
+    const key = line.slice(0, separator).trim();
+    let value = line.slice(separator + 1).trim();
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1);
+    }
+    if (key && !process.env[key]) process.env[key] = value;
+  }
+}
+
+loadEnv();
+
+const PORT = Number(process.env.PORT || 3000);
+const HOST = process.env.HOST || '0.0.0.0';
+const ROOT = __dirname;
+const MAX_BODY_BYTES = 16 * 1024 * 1024;
+const MAX_ATTACHMENTS = 5;
+const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+const MAX_TOTAL_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+const ALLOWED_ATTACHMENT_TYPES = new Set([
+  'text/plain', 'text/markdown', 'text/csv', 'application/json',
+  'application/pdf', 'image/png', 'image/jpeg', 'image/webp'
+]);
+const TEXT_ATTACHMENT_TYPES = new Set(['text/plain', 'text/markdown', 'text/csv', 'application/json']);
+const IMAGE_ATTACHMENT_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+const REQUEST_WINDOW_MS = 60 * 1000;
+const MAX_REQUESTS_PER_WINDOW = 20;
+const MAX_VIDEO_REQUESTS_PER_WINDOW = 5;
+const MAX_API_REQUESTS_PER_WINDOW = 120;
+const VIDEO_TIMEOUT_MS = 30 * 60 * 1000;
+const SESSION_DAYS = 30;
+const OWNER_NAME = String(process.env.OWNER_NAME || 'N. Sudhan').trim() || 'N. Sudhan';
+
+const SYSTEM_PROMPT = [
+  'You are Nexis AI, a helpful, accurate, and friendly AI assistant.',
+  `Nexis AI is owned and operated by ${OWNER_NAME}. If asked who owns Nexis AI, answer ${OWNER_NAME}.`,
+  'Answer clearly and practically. Use markdown when it improves readability.',
+  'If you are uncertain, say so. Never invent facts, sources, or capabilities.',
+  'Keep responses focused unless the user asks for more detail.'
+].join(' ');
+
+const providers = {
+  'nexis-ai': {
+    label: 'Nexis AI',
+    kind: 'nexis',
+    keyName: null,
+    url: null
+  },
+  'uncensored-ai': {
+    label: 'Uncensored AI',
+    kind: 'uncensored',
+    keyName: 'UNCENSORED_API_KEY',
+    url: 'https://api.uncensored.com/api/v1/chat/completions',
+    model: process.env.UNCENSORED_MODEL || 'qwen-4-35b-a3b-uncensored'
+  },
+  'gemini-3.1-flash-lite': {
+    label: 'Gemini 3.1 Flash-Lite',
+    keyName: 'GEMINI_API_KEY',
+    kind: 'gemini',
+    url: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent'
+  },
+  'gpt-6.3-astra': {
+    label: 'GPT-6.3 Astra',
+    keyName: 'OPENAI_API_KEY',
+    kind: 'openai',
+    url: 'https://api.openai.com/v1/chat/completions'
+  },
+  'claude-fable-5-2': {
+    label: 'Claude Fable 5.2',
+    keyName: 'ANTHROPIC_API_KEY',
+    kind: 'anthropic',
+    url: 'https://api.anthropic.com/v1/messages'
+  },
+  'grok-4.7': {
+    label: 'Grok 4.7',
+    keyName: 'XAI_API_KEY',
+    kind: 'xai',
+    url: 'https://api.x.ai/v1/chat/completions'
+  }
+};
+
+const rateLimits = new Map();
+const videoRateLimits = new Map();
+const apiRateLimits = new Map();
+const usageByClient = new Map();
+const videoUsageByClient = new Map();
+const DATA_DIR = path.join(ROOT, 'data');
+const PRO_USERS_FILE = path.join(DATA_DIR, 'pro-users.json');
+const PRO_REQUESTS_FILE = path.join(DATA_DIR, 'pro-requests.json');
+const ACCOUNTS_FILE = path.join(DATA_DIR, 'accounts.json');
+const SESSIONS_FILE = path.join(DATA_DIR, 'sessions.json');
+const API_KEYS_FILE = path.join(DATA_DIR, 'api-keys.json');
+const BRANDING_FILE = path.join(DATA_DIR, 'branding.json');
+const PRO_MODELS = new Set(['nexis-ai', 'gpt-6.3-astra', 'claude-fable-5-2', 'grok-4.7', 'uncensored-ai']);
+const FREE_DAILY_LIMIT = 50;
+const PRO_DAILY_LIMIT = 1000;
+const PLANS = {
+  pro: { label: 'Pro', price: Number(process.env.PRO_PRICE ?? 100), days: Number(process.env.PRO_DAYS ?? 30), credits: Number(process.env.PRO_API_CREDITS ?? 100000) },
+  superpro: { label: 'Super Pro', price: Number(process.env.SUPERPRO_PRICE ?? 250), days: Number(process.env.SUPERPRO_DAYS ?? 30), credits: Number(process.env.SUPERPRO_API_CREDITS ?? 500000) },
+  yearly: { label: 'Yearly', price: Number(process.env.YEARLY_PRICE ?? 999), days: Number(process.env.YEARLY_DAYS ?? 365), credits: Number(process.env.YEARLY_API_CREDITS ?? 5000000) }
+};
+const FREE_VIDEO_DAILY_LIMIT = 1;
+const PRO_VIDEO_DAILY_LIMIT = 30;
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+function readDataFile(filename, fallback) {
+  try {
+    if (!fs.existsSync(filename)) return fallback;
+    return JSON.parse(fs.readFileSync(filename, 'utf8'));
+  } catch (_) {
+    return fallback;
+  }
+}
+
+function writeDataFile(filename, value) {
+  fs.writeFileSync(filename, JSON.stringify(value, null, 2));
+}
+
+function hashToken(token) {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `scrypt$${salt}$${hash}`;
+}
+
+function verifyPassword(password, stored) {
+  if (typeof stored !== 'string') return false;
+  const [scheme, salt, expected] = stored.split('$');
+  if (scheme !== 'scrypt' || !salt || !expected) return false;
+  const actual = crypto.scryptSync(password, salt, 64).toString('hex');
+  return crypto.timingSafeEqual(Buffer.from(actual, 'hex'), Buffer.from(expected, 'hex'));
+}
+
+function parseCookies(req) {
+  const cookies = {};
+  const raw = req.headers.cookie;
+  if (!raw || typeof raw !== 'string') return cookies;
+  for (const part of raw.split(';')) {
+    const index = part.indexOf('=');
+    if (index === -1) continue;
+    const key = part.slice(0, index).trim();
+    const value = part.slice(index + 1).trim();
+    if (key) cookies[key] = decodeURIComponent(value);
+  }
+  return cookies;
+}
+
+function createAccountSession(email) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const sessions = readDataFile(SESSIONS_FILE, {});
+  sessions[hashToken(token)] = {
+    email,
+    expiresAt: Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000,
+    createdAt: new Date().toISOString()
+  };
+  writeDataFile(SESSIONS_FILE, sessions);
+  return token;
+}
+
+function getAccountSession(req) {
+  const token = parseCookies(req).nexis_session;
+  if (!token) return null;
+  const sessions = readDataFile(SESSIONS_FILE, {});
+  const record = sessions[hashToken(token)];
+  if (!record || Number(record.expiresAt) <= Date.now()) return null;
+  const accounts = readDataFile(ACCOUNTS_FILE, {});
+  const account = accounts[record.email];
+  if (!account) return null;
+  return account;
+}
+
+function deleteAccountSession(req) {
+  const token = parseCookies(req).nexis_session;
+  if (!token) return;
+  const sessions = readDataFile(SESSIONS_FILE, {});
+  delete sessions[hashToken(token)];
+  writeDataFile(SESSIONS_FILE, sessions);
+}
+
+function setSessionCookie(res, req, token) {
+  const secure = req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
+  res.setHeader('Set-Cookie', `nexis_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 24 * 60 * 60}${secure ? '; Secure' : ''}`);
+}
+
+function clearSessionCookie(res, req) {
+  const secure = req.headers['x-forwarded-proto'] === 'https' || process.env.NODE_ENV === 'production';
+  res.setHeader('Set-Cookie', `nexis_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? '; Secure' : ''}`);
+}
+
+function getBranding() {
+  const data = readDataFile(BRANDING_FILE, {});
+  return { logo: typeof data.logo === 'string' ? data.logo : '', updatedAt: data.updatedAt || null };
+}
+
+function saveBranding(logo) {
+  writeDataFile(BRANDING_FILE, { logo, updatedAt: new Date().toISOString() });
+}
+
+function createApiKey(email, name) {
+  const rawKey = `nxa_${crypto.randomBytes(24).toString('hex')}`;
+  const id = crypto.randomBytes(8).toString('hex');
+  const keys = readDataFile(API_KEYS_FILE, {});
+  keys[id] = {
+    id,
+    email,
+    name: name || 'Owner API key',
+    keyHash: hashToken(rawKey),
+    prefix: rawKey.slice(0, 12),
+    createdAt: new Date().toISOString(),
+    lastUsedAt: null,
+    revokedAt: null
+  };
+  writeDataFile(API_KEYS_FILE, keys);
+  return { id, rawKey, record: keys[id] };
+}
+
+function listApiKeys(email) {
+  const keys = readDataFile(API_KEYS_FILE, {});
+  return Object.values(keys)
+    .filter(key => key.email === email && !key.revokedAt)
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+    .map(key => ({
+      id: key.id,
+      name: key.name,
+      prefix: key.prefix,
+      createdAt: key.createdAt,
+      lastUsedAt: key.lastUsedAt
+    }));
+}
+
+function revokeApiKey(email, id) {
+  const keys = readDataFile(API_KEYS_FILE, {});
+  const key = keys[id];
+  if (!key || key.email !== email || key.revokedAt) return false;
+  key.revokedAt = new Date().toISOString();
+  keys[id] = key;
+  writeDataFile(API_KEYS_FILE, keys);
+  return true;
+}
+
+function authenticateApiKey(req) {
+  const header = req.headers.authorization;
+  if (typeof header !== 'string' || !header.startsWith('Bearer ')) return null;
+  const token = header.slice(7).trim();
+  if (!token.startsWith('nxa_')) return null;
+  const keys = readDataFile(API_KEYS_FILE, {});
+  const record = Object.values(keys).find(key => key.keyHash === hashToken(token) && !key.revokedAt);
+  if (!record) return null;
+  const accounts = readDataFile(ACCOUNTS_FILE, {});
+  const account = accounts[record.email];
+  if (!account) return null;
+  const ownerEmail = String(process.env.OWNER_EMAIL || '').trim().toLowerCase();
+  const plan = account.plan === 'owner' || (ownerEmail && account.email === ownerEmail)
+    ? 'owner'
+    : (PLANS[account.plan] && Number(account.proExpiresAt || 0) > Date.now() ? account.plan : 'free');
+  return { record, account, plan };
+}
+
+function touchApiKey(id) {
+  const keys = readDataFile(API_KEYS_FILE, {});
+  if (!keys[id]) return;
+  keys[id].lastUsedAt = new Date().toISOString();
+  writeDataFile(API_KEYS_FILE, keys);
+}
+
+function isApiRateLimited(id) {
+  const now = Date.now();
+  let entry = apiRateLimits.get(id);
+  if (!entry || now - entry.startedAt > REQUEST_WINDOW_MS) {
+    entry = { startedAt: now, count: 0 };
+    apiRateLimits.set(id, entry);
+  }
+  entry.count += 1;
+  return entry.count > MAX_API_REQUESTS_PER_WINDOW;
+}
+
+function getProRecord(key) {
+  if (!key || typeof key !== 'string') return null;
+  const normalized = key.trim().toUpperCase();
+  const ownerKey = String(process.env.OWNER_PRO_KEY || '').trim().toUpperCase();
+  if (ownerKey && normalized === ownerKey) {
+    return { email: 'owner', key: ownerKey, plan: 'owner', expiresAt: null };
+  }
+  const users = readDataFile(PRO_USERS_FILE, {});
+  const record = Object.values(users).find(user => String(user.key || '').toUpperCase() === normalized);
+  if (!record) return null;
+  if (!record.expiresAt || Number(record.expiresAt) <= Date.now()) return null;
+  return record;
+}
+
+function getClientId(req) {
+  const account = getAccountSession(req);
+  if (account && account.email) return `account:${account.email}`;
+  const header = req.headers['x-client-id'];
+  if (typeof header === 'string' && /^[a-zA-Z0-9_-]{8,80}$/.test(header)) return header;
+  return getClientIp(req);
+}
+
+function getUsageKey(clientId) {
+  const day = new Date().toISOString().slice(0, 10);
+  return `${clientId}:${day}`;
+}
+
+function getUsage(clientId) {
+  return Number(usageByClient.get(getUsageKey(clientId)) || 0);
+}
+
+function incrementUsage(clientId) {
+  const key = getUsageKey(clientId);
+  const next = getUsage(clientId) + 1;
+  usageByClient.set(key, next);
+  return next;
+}
+
+function getVideoUsageKey(clientId) {
+  const day = new Date().toISOString().slice(0, 10);
+  return `${clientId}:${day}`;
+}
+
+function getVideoUsage(clientId) {
+  return Number(videoUsageByClient.get(getVideoUsageKey(clientId)) || 0);
+}
+
+function incrementVideoUsage(clientId) {
+  const key = getVideoUsageKey(clientId);
+  const next = getVideoUsage(clientId) + 1;
+  videoUsageByClient.set(key, next);
+  return next;
+}
+
+function getVideoLimit(plan) {
+  if (plan === 'owner') return null;
+  if (PLANS[plan]) return PRO_VIDEO_DAILY_LIMIT;
+  return FREE_VIDEO_DAILY_LIMIT;
+}
+
+function getSession(req) {
+  const proKey = req.headers['x-pro-key'];
+  const record = getProRecord(proKey);
+  const account = getAccountSession(req);
+  const ownerEmail = String(process.env.OWNER_EMAIL || '').trim().toLowerCase();
+  const accountIsOwner = Boolean(account && ownerEmail && account.email === ownerEmail);
+  const accountIsPaid = Boolean(account && PLANS[account.plan] && Number(account.proExpiresAt || 0) > Date.now());
+  const plan = record?.plan === 'owner' || accountIsOwner || account?.plan === 'owner'
+    ? 'owner'
+    : (record ? (PLANS[record.plan] ? record.plan : 'pro') : (accountIsPaid ? account.plan : 'free'));
+  const pro = plan !== 'free';
+  const clientId = getClientId(req);
+  const usage = getUsage(clientId);
+  const limit = pro ? PRO_DAILY_LIMIT : FREE_DAILY_LIMIT;
+  const videoLimit = getVideoLimit(plan);
+  const videoUsage = getVideoUsage(clientId);
+  return {
+    pro,
+    plan,
+    account: account ? { email: account.email, plan: account.plan } : null,
+    usage,
+    limit,
+    remaining: Math.max(0, limit - usage),
+    videoUsage,
+    videoLimit,
+    videoRemaining: videoLimit === null ? null : Math.max(0, videoLimit - videoUsage),
+    apiCredits: plan === 'owner' ? null : Number(account?.apiCredits || 0),
+    apiUnlimited: plan === 'owner',
+    planLabel: plan === 'owner' ? 'Owner' : (PLANS[plan]?.label || 'Free')
+  };
+}
+
+function getOwnershipReply(messages) {
+  const lastUser = [...messages].reverse().find(message => message.role === 'user');
+  if (!lastUser) return null;
+  const text = String(lastUser.content || '').toLowerCase();
+  const asksOwner = /\b(who|whom)\b.*\b(owns?|owned|owner|created|made|developed|operates?)\b|\bownership\b|\bowner of\b/.test(text);
+  const refersToNexis = /\b(nexis|your|you|u|this|ai)\b/.test(text);
+  if (asksOwner && refersToNexis) return `Nexis AI is owned and operated by **${OWNER_NAME}**.`;
+  return null;
+}
+
+function isValidEmail(email) {
+  return typeof email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+}
+
+function getClientIp(req) {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) return forwarded.split(',')[0].trim();
+  return req.socket.remoteAddress || 'unknown';
+}
+
+function isRateLimited(ip) {
+  const now = Date.now();
+  let entry = rateLimits.get(ip);
+  if (!entry || now - entry.startedAt > REQUEST_WINDOW_MS) {
+    entry = { startedAt: now, count: 0 };
+    rateLimits.set(ip, entry);
+  }
+  entry.count += 1;
+  return entry.count > MAX_REQUESTS_PER_WINDOW;
+}
+
+function isVideoRateLimited(ip) {
+  const now = Date.now();
+  let entry = videoRateLimits.get(ip);
+  if (!entry || now - entry.startedAt > REQUEST_WINDOW_MS) {
+    entry = { startedAt: now, count: 0 };
+    videoRateLimits.set(ip, entry);
+  }
+  entry.count += 1;
+  return entry.count > MAX_VIDEO_REQUESTS_PER_WINDOW;
+}
+
+function sendJson(res, statusCode, payload, extraHeaders = {}) {
+  const body = JSON.stringify(payload);
+  res.writeHead(statusCode, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body),
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    ...extraHeaders
+  });
+  res.end(body);
+}
+
+function readJson(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', chunk => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        reject(new Error('Request body is too large. Attachments must total 10 MB or less.'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      try {
+        const raw = Buffer.concat(chunks).toString('utf8');
+        resolve(raw ? JSON.parse(raw) : {});
+      } catch (_) {
+        reject(new Error('Invalid JSON body.'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function validateMessages(messages) {
+  if (!Array.isArray(messages) || messages.length === 0) {
+    throw new Error('At least one message is required.');
+  }
+  if (messages.length > 30) {
+    throw new Error('Too many messages. Please start a new chat.');
+  }
+  return messages.map((message, index) => {
+    if (!message || !['user', 'assistant'].includes(message.role)) {
+      throw new Error(`Invalid message role at position ${index}.`);
+    }
+    if (typeof message.content !== 'string' || !message.content.trim()) {
+      throw new Error(`Message ${index + 1} must contain text.`);
+    }
+    if (message.content.length > 12000) {
+      throw new Error(`Message ${index + 1} is too long.`);
+    }
+    return { role: message.role, content: message.content.trim() };
+  });
+}
+
+function validateAttachments(attachments) {
+  if (attachments === undefined || attachments === null) return [];
+  if (!Array.isArray(attachments)) throw new Error('Attachments must be a list.');
+  if (attachments.length > MAX_ATTACHMENTS) throw new Error(`You can attach up to ${MAX_ATTACHMENTS} files.`);
+  let total = 0;
+  return attachments.map((attachment, index) => {
+    if (!attachment || typeof attachment !== 'object') throw new Error(`Invalid attachment at position ${index + 1}.`);
+    const name = typeof attachment.name === 'string' ? attachment.name.trim() : '';
+    const type = typeof attachment.type === 'string' ? attachment.type.toLowerCase() : '';
+    const data = typeof attachment.data === 'string' ? attachment.data : '';
+    const size = Number(attachment.size || 0);
+    if (!name || name.length > 200) throw new Error(`Attachment ${index + 1} has an invalid filename.`);
+    if (!ALLOWED_ATTACHMENT_TYPES.has(type)) throw new Error(`Unsupported file type for ${name}. Use text, JSON, CSV, PDF, PNG, JPG, or WebP.`);
+    if (!data || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) throw new Error(`Attachment ${name} is not valid file data.`);
+    const actualSize = Buffer.byteLength(data, 'base64');
+    if (!actualSize || actualSize > MAX_ATTACHMENT_BYTES) throw new Error(`${name} is too large. Each file must be 5 MB or less.`);
+    total += actualSize;
+    if (total > MAX_TOTAL_ATTACHMENT_BYTES) throw new Error('Total attachments must be 10 MB or less.');
+    return { name, type, size: actualSize, data };
+  });
+}
+
+function splitAttachments(attachments) {
+  return {
+    text: attachments.filter(item => TEXT_ATTACHMENT_TYPES.has(item.type)),
+    images: attachments.filter(item => IMAGE_ATTACHMENT_TYPES.has(item.type)),
+    pdfs: attachments.filter(item => item.type === 'application/pdf')
+  };
+}
+
+function attachmentTextSuffix(attachments) {
+  return attachments.map(attachment => {
+    const text = Buffer.from(attachment.data, 'base64').toString('utf8');
+    const limited = text.length > 100000 ? `${text.slice(0, 100000)}\n\n[File truncated to 100,000 characters]` : text;
+    return `\n\n[Attached file: ${attachment.name}]\n${limited}`;
+  }).join('');
+}
+
+function applyTextAttachments(messages, attachments) {
+  const suffix = attachmentTextSuffix(attachments);
+  if (!suffix) return messages;
+  return messages.map((message, index) => index === messages.length - 1 && message.role === 'user'
+    ? { ...message, content: message.content + suffix }
+    : message);
+}
+
+function providerHeaders(provider) {
+  const apiKey = process.env[provider.keyName];
+  if (!apiKey) throw new Error(`${provider.label} is not configured.`);
+
+  if (provider.kind === 'anthropic') {
+    return {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01'
+    };
+  }
+
+  if (provider.kind === 'gemini') {
+    return {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey
+    };
+  }
+
+  return {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${apiKey}`
+  };
+}
+
+function buildProviderRequest(provider, messages, attachments = []) {
+  const grouped = splitAttachments(attachments);
+
+  if (provider.kind === 'gemini') {
+    if (attachments.length && messages[messages.length - 1]?.role !== 'user') {
+      throw new Error('Attachments must be sent with a user message.');
+    }
+    return {
+      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      contents: messages.map((message, messageIndex) => {
+        const parts = [{ text: message.content }];
+        if (messageIndex === messages.length - 1 && message.role === 'user' && attachments.length) {
+          for (const attachment of attachments) {
+            parts.push({ inline_data: { mime_type: attachment.type, data: attachment.data } });
+          }
+        }
+        return {
+          role: message.role === 'assistant' ? 'model' : 'user',
+          parts
+        };
+      }),
+      generationConfig: {
+        temperature: 0.7,
+        maxOutputTokens: 1600
+      }
+    };
+  }
+
+  const preparedMessages = applyTextAttachments(messages, grouped.text);
+
+  if (provider.kind === 'anthropic') {
+    return {
+      model: 'claude-fable-5-2',
+      max_tokens: 1600,
+      system: SYSTEM_PROMPT,
+      messages: preparedMessages.map((message, messageIndex) => {
+        if (messageIndex !== preparedMessages.length - 1 || message.role !== 'user' || (!grouped.images.length && !grouped.pdfs.length)) {
+          return { role: message.role, content: message.content };
+        }
+        const content = [{ type: 'text', text: message.content }];
+        for (const image of grouped.images) {
+          content.push({ type: 'image', source: { type: 'base64', media_type: image.type, data: image.data } });
+        }
+        for (const pdf of grouped.pdfs) {
+          content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdf.data } });
+        }
+        return { role: message.role, content };
+      })
+    };
+  }
+
+  const payload = {
+    model: provider.kind === 'openai' ? 'gpt-6.3-astra' : (provider.kind === 'uncensored' ? provider.model : 'grok-4.7'),
+    messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...preparedMessages]
+  };
+
+  if (provider.kind === 'openai') payload.max_completion_tokens = 1600;
+  else payload.max_tokens = 1600;
+
+  if (grouped.images.length || grouped.pdfs.length) {
+    const lastIndex = payload.messages.length - 1;
+    const lastMessage = payload.messages[lastIndex];
+    if (lastMessage.role !== 'user') throw new Error('Attachments must be sent with a user message.');
+    const content = [{ type: 'text', text: lastMessage.content }];
+    for (const image of grouped.images) {
+      content.push({ type: 'image_url', image_url: { url: `data:${image.type};base64,${image.data}` } });
+    }
+    if (provider.kind === 'openai') {
+      for (const pdf of grouped.pdfs) {
+        content.push({ type: 'file', file: { filename: pdf.name, file_data: `data:application/pdf;base64,${pdf.data}` } });
+      }
+    } else if (provider.kind === 'uncensored' && grouped.pdfs.length) {
+      throw new Error('PDF attachments are not supported by Uncensored AI yet.');
+    }
+    payload.messages[lastIndex] = { role: 'user', content };
+  }
+
+  return payload;
+}
+
+function extractText(provider, data) {
+  if (provider.kind === 'gemini') {
+    const parts = data?.candidates?.[0]?.content?.parts;
+    if (!Array.isArray(parts)) return '';
+    return parts.map(part => typeof part.text === 'string' ? part.text : '').join('\n').trim();
+  }
+
+  if (provider.kind === 'anthropic') {
+    if (!Array.isArray(data.content)) return '';
+    return data.content
+      .filter(block => block && block.type === 'text' && typeof block.text === 'string')
+      .map(block => block.text)
+      .join('\n')
+      .trim();
+  }
+
+  if (provider.kind === 'xai' && Array.isArray(data?.output)) {
+    const parts = [];
+    for (const item of data.output) {
+      if (item?.type === 'message' && Array.isArray(item.content)) {
+        for (const part of item.content) {
+          if (typeof part?.text === 'string') parts.push(part.text);
+        }
+      }
+    }
+    if (parts.length) return parts.join('\n').trim();
+  }
+
+  const content = data?.choices?.[0]?.message?.content;
+  if (typeof content === 'string') return content.trim();
+  if (Array.isArray(content)) {
+    return content.map(part => typeof part === 'string' ? part : part?.text || '').join('\n').trim();
+  }
+  return '';
+}
+
+async function uploadXaiFile(attachment, apiKey, signal) {
+  const form = new FormData();
+  form.append('purpose', 'assistants');
+  form.append('file', new Blob([Buffer.from(attachment.data, 'base64')], { type: attachment.type }), attachment.name);
+  const response = await fetch('https://api.grok.com/v1/files', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${apiKey}` },
+    body: form,
+    signal
+  });
+  const raw = await response.text();
+  let data;
+  try { data = raw ? JSON.parse(raw) : {}; } catch (_) { data = {}; }
+  if (!response.ok || !data.id) {
+    const detail = data?.error?.message || data?.message || `HTTP ${response.status}`;
+    console.error(`[Grok Files] ${response.status}: ${String(detail).slice(0, 500)}`);
+    throw new Error(`Grok file upload failed: ${String(detail).slice(0, 300)}`);
+  }
+  return data.id;
+}
+
+function buildXaiResponsesRequest(messages, attachments, pdfFileIds) {
+  const grouped = splitAttachments(attachments);
+  const preparedMessages = applyTextAttachments(messages, grouped.text);
+  return {
+    model: 'grok-4.7',
+    instructions: SYSTEM_PROMPT,
+    max_output_tokens: 1600,
+    input: preparedMessages.map((message, messageIndex) => {
+      if (messageIndex !== preparedMessages.length - 1 || message.role !== 'user') {
+        return { role: message.role, content: message.content };
+      }
+      const content = [{ type: 'input_text', text: message.content }];
+      for (const image of grouped.images) {
+        content.push({ type: 'input_image', image_url: `data:${image.type};base64,${image.data}` });
+      }
+      grouped.pdfs.forEach((pdf, index) => {
+        content.push({ type: 'input_file', file_id: pdfFileIds[index] });
+      });
+      return { role: 'user', content };
+    })
+  };
+}
+
+async function callNexisProvider(messages, attachments) {
+  const modelIds = ['gemini-3.1-flash-lite', 'gpt-6.3-astra', 'claude-fable-5-2', 'grok-4.7', 'uncensored-ai']
+    .filter(modelId => Boolean(process.env[providers[modelId].keyName]));
+  if (!modelIds.length) {
+    const error = new Error('Nexis AI is not configured. Add at least one provider API key.');
+    error.statusCode = 503;
+    throw error;
+  }
+
+  const settled = await Promise.allSettled(modelIds.map(modelId => callProvider(modelId, messages, attachments)));
+  const answers = [];
+  settled.forEach((result, index) => {
+    if (result.status === 'fulfilled' && result.value) {
+      answers.push({ modelId: modelIds[index], label: providers[modelIds[index]].label, text: result.value });
+    } else if (result.status === 'rejected') {
+      console.error(`[Nexis AI] ${providers[modelIds[index]].label}: ${result.reason?.message || 'failed'}`);
+    }
+  });
+
+  if (!answers.length) {
+    const error = new Error('Nexis AI could not get a response from any configured provider.');
+    error.statusCode = 502;
+    throw error;
+  }
+  if (answers.length === 1) return answers[0].text;
+
+  if (process.env.GEMINI_API_KEY) {
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 60000);
+      const prompt = [
+        'You are Nexis AI, a master synthesizer.',
+        'Combine the best parts of the following AI answers into one clear, accurate final answer.',
+        'Remove repetition, resolve contradictions, and do not mention the other models or this synthesis process.',
+        'Answer the user directly using the conversation context and the provider answers below.',
+        '',
+        'Conversation:',
+        JSON.stringify(messages),
+        '',
+        ...answers.map(answer => `--- ${answer.label} ---\n${answer.text}`)
+      ].join('\n');
+      const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': process.env.GEMINI_API_KEY
+        },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: 'You are Nexis AI. Create one polished final answer from multiple AI perspectives.' }] },
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.4, maxOutputTokens: 2000 }
+        }),
+        signal: controller.signal
+      });
+      clearTimeout(timeout);
+      if (response.ok) {
+        const data = await response.json();
+        const synthesized = extractText(providers['gemini-3.1-flash-lite'], data);
+        if (synthesized) return synthesized;
+      }
+    } catch (error) {
+      console.error(`[Nexis AI] Synthesis failed: ${error.message}`);
+    }
+  }
+
+  return answers.map(answer => `### ${answer.label}\n${answer.text}`).join('\n\n');
+}
+
+async function callProvider(modelId, messages, attachments = []) {
+  const provider = providers[modelId];
+  if (!provider) throw new Error('Unsupported model selected.');
+  if (provider.kind === 'nexis') return callNexisProvider(messages, attachments);
+  const apiKey = process.env[provider.keyName];
+  if (!apiKey) {
+    const error = new Error(`${provider.label} is not configured. Add ${provider.keyName} to your environment.`);
+    error.statusCode = 503;
+    throw error;
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 60000);
+
+  try {
+    let requestUrl = provider.url;
+    let requestPayload;
+    if (provider.kind === 'xai' && attachments.some(item => item.type === 'application/pdf')) {
+      const pdfs = attachments.filter(item => item.type === 'application/pdf');
+      const pdfFileIds = [];
+      for (const pdf of pdfs) pdfFileIds.push(await uploadXaiFile(pdf, apiKey, controller.signal));
+      requestUrl = 'https://api.grok.com/v1/responses';
+      requestPayload = buildXaiResponsesRequest(messages, attachments, pdfFileIds);
+    } else {
+      requestPayload = buildProviderRequest(provider, messages, attachments);
+    }
+    const response = await fetch(requestUrl, {
+      method: 'POST',
+      headers: providerHeaders(provider),
+      body: JSON.stringify(requestPayload),
+      signal: controller.signal
+    });
+
+    const raw = await response.text();
+    let data;
+    try {
+      data = raw ? JSON.parse(raw) : {};
+    } catch (_) {
+      data = {};
+    }
+
+    if (!response.ok) {
+      const detail = data?.error?.message || data?.message || `HTTP ${response.status}`;
+      console.error(`[${provider.label}] ${response.status}: ${String(detail).slice(0, 500)}`);
+      const error = new Error(`${provider.label} request failed (${response.status}): ${String(detail).slice(0, 300)}`);
+      error.statusCode = 502;
+      throw error;
+    }
+
+    const text = extractText(provider, data);
+    if (!text) {
+      const error = new Error(`${provider.label} returned an empty response.`);
+      error.statusCode = 502;
+      throw error;
+    }
+
+    return text;
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      const timeoutError = new Error(`${provider.label} took too long to respond. Please try again.`);
+      timeoutError.statusCode = 504;
+      throw timeoutError;
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function extractGeminiVideo(data) {
+  const steps = Array.isArray(data?.steps) ? data.steps : [];
+  for (const step of steps) {
+    const content = Array.isArray(step?.content) ? step.content : [];
+    for (const item of content) {
+      if (item?.type !== 'video') continue;
+      if (typeof item.data === 'string' && item.data) {
+        return { data: Buffer.from(item.data, 'base64'), mimeType: item.mime_type || 'video/mp4' };
+      }
+      if (typeof item.uri === 'string' && item.uri) {
+        return { uri: item.uri, mimeType: item.mime_type || 'video/mp4' };
+      }
+    }
+  }
+  if (typeof data?.output_video?.data === 'string' && data.output_video.data) {
+    return { data: Buffer.from(data.output_video.data, 'base64'), mimeType: data.output_video.mime_type || 'video/mp4' };
+  }
+  if (typeof data?.output_video?.uri === 'string' && data.output_video.uri) {
+    return { uri: data.output_video.uri, mimeType: data.output_video.mime_type || 'video/mp4' };
+  }
+  return null;
+}
+
+async function callUncensoredVideo(prompt, { aspectRatio, resolution, duration }) {
+  const apiKey = process.env.UNCENSORED_API_KEY;
+  if (!apiKey) throw new Error('Nexis 1.1 Omni is not configured. Add UNCENSORED_API_KEY.');
+  const endpoint = 'https://api.uncensored.com/api/v1/videos/generations';
+  const providerResolution = resolution === '360p' ? '480p' : resolution.toLowerCase();
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      prompt,
+      model: 'seedance-2.5-t2v',
+      seconds: duration,
+      resolution: providerResolution,
+      aspect_ratio: aspectRatio,
+      additional_settings: { generate_audio: true },
+      enable_fallback: true
+    })
+  });
+  const raw = await response.text();
+  if (!response.ok) throw new Error(`Nexis 1.1 Omni request failed (${response.status}): ${raw.slice(0, 300)}`);
+  const job = JSON.parse(raw);
+  const statusUrl = job.status_url || `${endpoint}/jobs/${job.job_id}`;
+  const started = Date.now();
+  while (Date.now() - started < VIDEO_TIMEOUT_MS) {
+    await new Promise(resolve => setTimeout(resolve, 5000));
+    const statusResponse = await fetch(statusUrl, { headers: { 'x-api-key': apiKey } });
+    const statusRaw = await statusResponse.text();
+    if (!statusResponse.ok) throw new Error(`Nexis 1.1 Omni status failed (${statusResponse.status}): ${statusRaw.slice(0, 300)}`);
+    const status = JSON.parse(statusRaw);
+    if (status.error) throw new Error(`Nexis 1.1 Omni generation failed: ${status.error}`);
+    if (status.status === 'completed' && status.video_url) {
+      const videoResponse = await fetch(status.video_url);
+      if (!videoResponse.ok) throw new Error(`Nexis 1.1 Omni download failed (${videoResponse.status})`);
+      return Buffer.from(await videoResponse.arrayBuffer());
+    }
+    if (['failed', 'error', 'cancelled'].includes(status.status)) {
+      throw new Error(`Nexis 1.1 Omni generation failed: ${status.error || status.status}`);
+    }
+  }
+  throw new Error('Nexis 1.1 Omni generation timed out.');
+}
+
+async function callGeminiVideo(prompt, options) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    const error = new Error('Gemini video generation is not configured. Add GEMINI_API_KEY to your environment.');
+    error.statusCode = 503;
+    throw error;
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), VIDEO_TIMEOUT_MS);
+  try {
+    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey
+      },
+      body: JSON.stringify({
+        model: options.model === 'nexis-omni-1.1' ? 'gemini-omni-1.1-flash' : 'gemini-omni-1.2-flash',
+        input: prompt,
+        response_format: {
+          type: 'video',
+          aspect_ratio: options.aspectRatio,
+          resolution: options.resolution,
+          duration: `${options.duration}s`
+        }
+      }),
+      signal: controller.signal
+    });
+
+    const raw = await response.text();
+    let data;
+    try {
+      data = raw ? JSON.parse(raw) : {};
+    } catch (_) {
+      data = {};
+    }
+
+    if (!response.ok) {
+      const detail = data?.error?.message || data?.message || `HTTP ${response.status}`;
+      console.error(`[${options.model === 'nexis-omni-1.1' ? 'Nexis 1.1 Omni' : 'Gemini Omni 1.2 Flash'}] ${response.status}: ${String(detail).slice(0, 500)}`);
+      const error = new Error(`${options.model === 'nexis-omni-1.1' ? 'Nexis 1.1 Omni' : 'Gemini Omni 1.2 Flash'} generation failed: ${String(detail).slice(0, 300)}`);
+      error.statusCode = 502;
+      throw error;
+    }
+
+    const video = extractGeminiVideo(data);
+    if (!video) {
+      const error = new Error('Gemini did not return a video. Please try a different prompt.');
+      error.statusCode = 502;
+      throw error;
+    }
+
+    if (video.data) return video.data;
+
+    const downloadUrl = new URL(video.uri);
+    if (!downloadUrl.pathname.includes(':download')) downloadUrl.pathname += ':download';
+    downloadUrl.searchParams.set('alt', 'media');
+    const download = await fetch(downloadUrl, {
+      headers: { 'x-goog-api-key': apiKey },
+      signal: controller.signal
+    });
+    if (!download.ok) {
+      const error = new Error('The video was generated, but the download failed. Please try again.');
+      error.statusCode = 502;
+      throw error;
+    }
+    return Buffer.from(await download.arrayBuffer());
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      const timeoutError = new Error('Video generation took too long. Please try again with a shorter duration.');
+      timeoutError.statusCode = 504;
+      throw timeoutError;
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function configuredProviders() {
+  return Object.entries(providers).map(([id, provider]) => ({
+    id,
+    label: provider.label,
+    configured: provider.kind === 'nexis'
+      ? ['gemini-3.1-flash-lite', 'gpt-6.3-astra', 'claude-fable-5-2', 'grok-4.7', 'uncensored-ai'].some(modelId => Boolean(process.env[providers[modelId].keyName]))
+      : Boolean(process.env[provider.keyName])
+  }));
+}
+
+function serveIndex(res) {
+  const filePath = path.join(ROOT, 'index.html');
+  if (!fs.existsSync(filePath)) {
+    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('index.html not found.');
+    return;
+  }
+  const html = fs.readFileSync(filePath);
+  res.writeHead(200, {
+    'Content-Type': 'text/html; charset=utf-8',
+    'Content-Length': html.length,
+    'Cache-Control': 'no-cache',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'strict-origin-when-cross-origin'
+  });
+  res.end(html);
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+
+  if (req.method === 'GET' && url.pathname === '/api/health') {
+    sendJson(res, 200, {
+      ok: true,
+      service: 'Nexis AI',
+      providers: configuredProviders(),
+      video: { model: 'gemini-omni-1.2-flash', configured: Boolean(process.env.GEMINI_API_KEY) }
+    });
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/config') {
+    sendJson(res, 200, {
+      upiId: process.env.UPI_ID || '',
+      upiName: process.env.UPI_PAYEE_NAME || '',
+      proPrice: PLANS.pro.price,
+      proDays: PLANS.pro.days,
+      plans: PLANS
+    });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/auth/signup') {
+    const ip = getClientIp(req);
+    if (isRateLimited(ip)) {
+      sendJson(res, 429, { error: 'Too many attempts. Please wait a minute and try again.' });
+      return;
+    }
+    try {
+      const body = await readJson(req);
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (!isValidEmail(email)) throw new Error('Enter a valid email address.');
+      if (password.length < 8) throw new Error('Password must be at least 8 characters.');
+      if (password.length > 200) throw new Error('Password is too long.');
+      const accounts = readDataFile(ACCOUNTS_FILE, {});
+      if (accounts[email]) {
+        sendJson(res, 409, { error: 'An account with this email already exists. Please sign in.' });
+        return;
+      }
+      const ownerEmail = String(process.env.OWNER_EMAIL || '').trim().toLowerCase();
+      const plan = ownerEmail && email === ownerEmail ? 'owner' : 'free';
+      accounts[email] = {
+        email,
+        passwordHash: hashPassword(password),
+        plan,
+        proExpiresAt: null,
+        createdAt: new Date().toISOString()
+      };
+      writeDataFile(ACCOUNTS_FILE, accounts);
+      const token = createAccountSession(email);
+      setSessionCookie(res, req, token);
+      sendJson(res, 201, { ok: true, account: { email, plan } });
+    } catch (error) {
+      sendJson(res, 400, { error: error.message || 'Could not create account.' });
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/auth/login') {
+    const ip = getClientIp(req);
+    if (isRateLimited(ip)) {
+      sendJson(res, 429, { error: 'Too many attempts. Please wait a minute and try again.' });
+      return;
+    }
+    try {
+      const body = await readJson(req);
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (!isValidEmail(email) || !password) throw new Error('Enter your email and password.');
+      const accounts = readDataFile(ACCOUNTS_FILE, {});
+      const account = accounts[email];
+      if (!account || !verifyPassword(password, account.passwordHash)) {
+        sendJson(res, 401, { error: 'Invalid email or password.' });
+        return;
+      }
+      const ownerEmail = String(process.env.OWNER_EMAIL || '').trim().toLowerCase();
+      if (ownerEmail && email === ownerEmail) account.plan = 'owner';
+      accounts[email] = account;
+      writeDataFile(ACCOUNTS_FILE, accounts);
+      const token = createAccountSession(email);
+      setSessionCookie(res, req, token);
+      sendJson(res, 200, { ok: true, account: { email: account.email, plan: account.plan } });
+    } catch (error) {
+      sendJson(res, 400, { error: error.message || 'Could not sign in.' });
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/auth/logout') {
+    deleteAccountSession(req);
+    clearSessionCookie(res, req);
+    sendJson(res, 200, { ok: true });
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/auth/me') {
+    sendJson(res, 200, getSession(req));
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/branding') {
+    sendJson(res, 200, getBranding());
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/branding') {
+    const session = getSession(req);
+    if (session.plan !== 'owner') {
+      sendJson(res, 403, { error: 'Only the Owner can change the site logo.', code: 'OWNER_REQUIRED' });
+      return;
+    }
+    try {
+      const body = await readJson(req);
+      const logo = typeof body.logo === 'string' ? body.logo : '';
+      if (!/^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(logo)) {
+        throw new Error('Logo must be a PNG, JPG, WebP, or SVG data URL.');
+      }
+      if (logo.length > 1400000) throw new Error('Logo must be smaller than 1 MB.');
+      saveBranding(logo);
+      sendJson(res, 200, { ok: true, ...getBranding() });
+    } catch (error) {
+      sendJson(res, 400, { error: error.message || 'Could not save site logo.' });
+    }
+    return;
+  }
+
+  if (req.method === 'DELETE' && url.pathname === '/api/branding') {
+    const session = getSession(req);
+    if (session.plan !== 'owner') {
+      sendJson(res, 403, { error: 'Only the Owner can change the site logo.', code: 'OWNER_REQUIRED' });
+      return;
+    }
+    saveBranding('');
+    sendJson(res, 200, { ok: true, ...getBranding() });
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/keys') {
+    const account = getAccountSession(req);
+    if (!account) {
+      sendJson(res, 401, { error: 'Sign in to manage API keys.' });
+      return;
+    }
+    sendJson(res, 200, { keys: listApiKeys(account.email) });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/keys') {
+    const account = getAccountSession(req);
+    if (!account) {
+      sendJson(res, 401, { error: 'Sign in to create API keys.' });
+      return;
+    }
+    if (isRateLimited(getClientIp(req))) {
+      sendJson(res, 429, { error: 'Too many requests. Please wait a minute.' });
+      return;
+    }
+    try {
+      const body = await readJson(req);
+      const name = typeof body.name === 'string' ? body.name.trim().slice(0, 60) : 'Owner API key';
+      const created = createApiKey(account.email, name || 'Owner API key');
+      sendJson(res, 201, {
+        key: created.rawKey,
+        record: { id: created.id, name: created.record.name, prefix: created.record.prefix, createdAt: created.record.createdAt }
+      });
+    } catch (error) {
+      sendJson(res, 400, { error: error.message || 'Could not create API key.' });
+    }
+    return;
+  }
+
+  if (req.method === 'DELETE' && url.pathname.startsWith('/api/keys/')) {
+    const account = getAccountSession(req);
+    if (!account) {
+      sendJson(res, 401, { error: 'Sign in to manage API keys.' });
+      return;
+    }
+    const id = url.pathname.slice('/api/keys/'.length);
+    const revoked = revokeApiKey(account.email, id);
+    sendJson(res, revoked ? 200 : 404, revoked ? { ok: true } : { error: 'API key not found.' });
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/session') {
+    sendJson(res, 200, getSession(req));
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/pro/request') {
+    const ip = getClientIp(req);
+    if (isRateLimited(ip)) {
+      sendJson(res, 429, { error: 'Too many requests. Please wait a minute and try again.' });
+      return;
+    }
+    try {
+      const body = await readJson(req);
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      const utr = typeof body.utr === 'string' ? body.utr.trim() : '';
+      if (!isValidEmail(email)) throw new Error('Enter a valid email address.');
+      if (!/^[a-zA-Z0-9]{6,30}$/.test(utr)) throw new Error('Enter a valid UTR / transaction reference number.');
+      const plan = PLANS[body.plan] ? body.plan : 'pro';
+      const requests = readDataFile(PRO_REQUESTS_FILE, []);
+      requests.push({ email, utr, plan, amount: PLANS[plan].price, status: 'pending', createdAt: new Date().toISOString() });
+      writeDataFile(PRO_REQUESTS_FILE, requests.slice(-500));
+      sendJson(res, 200, { ok: true, message: 'Payment request submitted. Pro will be activated after verification.' });
+    } catch (error) {
+      sendJson(res, 400, { error: error.message || 'Could not submit the payment request.' });
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/pro/validate') {
+    try {
+      const body = await readJson(req);
+      const key = typeof body.key === 'string' ? body.key.trim() : '';
+      const record = getProRecord(key);
+      const pro = Boolean(record);
+      const account = getAccountSession(req);
+      if (account && record) {
+        const accounts = readDataFile(ACCOUNTS_FILE, {});
+        account.plan = record.plan === 'owner' ? 'owner' : (PLANS[record.plan] ? record.plan : 'pro');
+        account.proExpiresAt = record.expiresAt || null;
+        account.apiCredits = record.plan === 'owner' ? null : Number(record.credits ?? PLANS[account.plan]?.credits ?? 0);
+        accounts[account.email] = account;
+        writeDataFile(ACCOUNTS_FILE, accounts);
+      }
+      sendJson(res, 200, { ok: true, pro, plan: record ? record.plan : null });
+    } catch (error) {
+      sendJson(res, 400, { error: error.message || 'Invalid Pro key.' });
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/video') {
+    const ip = getClientIp(req);
+    if (isVideoRateLimited(ip)) {
+      sendJson(res, 429, { error: 'Too many video requests. Please wait a minute and try again.' });
+      return;
+    }
+    try {
+      const session = getSession(req);
+      const videoLimit = getVideoLimit(session.plan);
+      const videoUsage = getVideoUsage(getClientId(req));
+      if (videoLimit !== null && videoUsage >= videoLimit) {
+        const message = session.pro
+          ? 'Daily Pro video limit reached. You can generate 30 videos per day.'
+          : 'Free plan includes 1 video per day. Upgrade to Pro for 30 videos per day.';
+        sendJson(res, 429, { error: message, code: 'VIDEO_LIMIT_REACHED' });
+        return;
+      }
+      const body = await readJson(req);
+      const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+      if (!prompt) throw new Error('Enter a video prompt.');
+      if (prompt.length > 2000) throw new Error('Video prompt is too long. Keep it under 2,000 characters.');
+      const aspectRatio = ['16:9', '9:16'].includes(body.aspectRatio) ? body.aspectRatio : '16:9';
+      const supportedResolutions = ['360p', '720p', '1080p', '4K'];
+      const requestedResolution = String(body.resolution || '360p');
+      if (!supportedResolutions.includes(requestedResolution)) {
+        sendJson(res, 400, { error: `Resolution ${requestedResolution} is not supported by the connected video provider. Supported: 360p, 720p, 1080p, 4K.` });
+        return;
+      }
+      const resolution = requestedResolution;
+      const durationSeconds = Number(body.durationSeconds);
+      const durationMinutes = Number(body.durationMinutes);
+      const model = body.model === 'gemini-omni-1.2-flash' ? 'gemini-omni-1.2-flash' : 'nexis-omni-1.1';
+      const allowedDurations = model === 'nexis-omni-1.1' ? [5, 8, 10, 15, 20, 25, 30] : [5, 8, 10, 15];
+      if (!allowedDurations.includes(durationSeconds)) {
+        const message = durationMinutes >= 5
+          ? 'Long-form minute videos require a long-form video provider. Nexis 1.1 Omni currently supports up to 30-second clips.'
+          : `Choose a supported duration: ${allowedDurations.join(', ')} seconds.`;
+        sendJson(res, 400, { error: message });
+        return;
+      }
+      if (session.plan === 'free' && resolution !== '360p') {
+        sendJson(res, 403, { error: 'Free Video Studio supports 360p. Upgrade to Pro or Owner for higher resolutions.', code: 'PRO_REQUIRED' });
+        return;
+      }
+      const duration = durationSeconds;
+      const video = model === 'nexis-omni-1.1'
+        ? await callUncensoredVideo(prompt, { aspectRatio, resolution, duration })
+        : await callGeminiVideo(prompt, { aspectRatio, resolution, duration, model });
+      const nextVideoUsage = incrementVideoUsage(getClientId(req));
+      res.writeHead(200, {
+        'Content-Type': 'video/mp4',
+        'Content-Length': video.length,
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Disposition': 'inline; filename="nexis-video.mp4"',
+        'X-Video-Usage': String(nextVideoUsage),
+        'X-Video-Limit': videoLimit === null ? 'unlimited' : String(videoLimit)
+      });
+      res.end(video);
+    } catch (error) {
+      const statusCode = error.statusCode || 400;
+      if (statusCode >= 500) console.error(error);
+      sendJson(res, statusCode, { error: error.message || 'Video generation failed.' });
+    }
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/v1/models') {
+    const auth = authenticateApiKey(req);
+    if (!auth) {
+      sendJson(res, 401, { error: 'Invalid or revoked Nexis AI API key.' });
+      return;
+    }
+    if (isApiRateLimited(auth.record.id)) {
+      sendJson(res, 429, { error: 'API rate limit reached. Please wait a minute.' });
+      return;
+    }
+    touchApiKey(auth.record.id);
+    sendJson(res, 200, {
+      object: 'list',
+      data: Object.entries(providers).map(([id, provider]) => ({
+        id,
+        object: 'model',
+        created: 0,
+        owned_by: 'nexis-ai',
+        label: provider.label,
+        configured: provider.kind === 'nexis'
+          ? ['gemini-3.1-flash-lite', 'gpt-6.3-astra', 'claude-fable-5-2', 'grok-4.7', 'uncensored-ai'].some(modelId => Boolean(process.env[providers[modelId].keyName]))
+          : Boolean(process.env[provider.keyName])
+      }))
+    });
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/v1/chat/completions') {
+    const auth = authenticateApiKey(req);
+    if (!auth) {
+      sendJson(res, 401, { error: 'Invalid or revoked Nexis AI API key.' });
+      return;
+    }
+    if (isApiRateLimited(auth.record.id)) {
+      sendJson(res, 429, { error: 'API rate limit reached. Please wait a minute.' });
+      return;
+    }
+    try {
+      const body = await readJson(req);
+      if (body.stream === true) throw new Error('Streaming is not supported yet. Set stream to false.');
+      const modelId = typeof body.model === 'string' ? body.model : 'gemini-3.1-flash-lite';
+      if (!providers[modelId]) throw new Error('Unsupported model selected.');
+      if (auth.plan === 'free' && auth.account.apiTrialUsed) {
+        sendJson(res, 402, { error: { message: 'Free API trial used. Choose Pro, Super Pro, or Yearly to continue.', type: 'billing_required', code: 'BILLING_REQUIRED' } });
+        return;
+      }
+      const messages = validateMessages(body.messages);
+      const attachments = validateAttachments(body.attachments);
+      const promptText = messages.map(message => message.content).join(' ');
+      const promptTokens = Math.ceil(promptText.length / 4);
+      const reservedTokens = promptTokens + 1600;
+      if (auth.plan !== 'owner' && auth.plan !== 'free' && Number(auth.account.apiCredits || 0) < reservedTokens) {
+        sendJson(res, 402, { error: { message: 'Not enough API credits. Upgrade or renew your plan.', type: 'billing_required', code: 'CREDITS_REQUIRED' } });
+        return;
+      }
+      const ownershipReply = getOwnershipReply(messages);
+      const reply = ownershipReply || await callProvider(modelId, messages, attachments);
+      touchApiKey(auth.record.id);
+      const completionTokens = Math.ceil(reply.length / 4);
+      const totalTokens = promptTokens + completionTokens;
+      let creditsRemaining = null;
+      if (auth.plan === 'free') {
+        const accounts = readDataFile(ACCOUNTS_FILE, {});
+        accounts[auth.account.email] = { ...accounts[auth.account.email], apiTrialUsed: true };
+        writeDataFile(ACCOUNTS_FILE, accounts);
+      } else if (auth.plan !== 'owner') {
+        const accounts = readDataFile(ACCOUNTS_FILE, {});
+        const current = accounts[auth.account.email] || auth.account;
+        const nextCredits = Math.max(0, Number(current.apiCredits || 0) - totalTokens);
+        accounts[auth.account.email] = { ...current, apiCredits: nextCredits };
+        writeDataFile(ACCOUNTS_FILE, accounts);
+        creditsRemaining = nextCredits;
+      }
+      sendJson(res, 200, {
+        id: `chatcmpl-${crypto.randomBytes(12).toString('hex')}`,
+        object: 'chat.completion',
+        created: Math.floor(Date.now() / 1000),
+        model: modelId,
+        choices: [{ index: 0, message: { role: 'assistant', content: reply }, finish_reason: 'stop' }],
+        usage: {
+          prompt_tokens: promptTokens,
+          completion_tokens: completionTokens,
+          total_tokens: totalTokens
+        },
+        credits_remaining: creditsRemaining
+      });
+    } catch (error) {
+      const statusCode = error.statusCode || 400;
+      if (statusCode >= 500) console.error(error);
+      sendJson(res, statusCode, { error: { message: error.message || 'Nexis AI API request failed.', type: 'api_error' } });
+    }
+    return;
+  }
+
+  if (req.method === 'POST' && url.pathname === '/api/chat') {
+    const ip = getClientIp(req);
+    if (isRateLimited(ip)) {
+      sendJson(res, 429, { error: 'Too many requests. Please wait a minute and try again.' });
+      return;
+    }
+
+    try {
+      const body = await readJson(req);
+      const modelId = typeof body.model === 'string' ? body.model : 'gemini-3.1-flash-lite';
+      if (!providers[modelId]) {
+        sendJson(res, 400, { error: 'Unsupported model selected.' });
+        return;
+      }
+      const session = getSession(req);
+      if (PRO_MODELS.has(modelId) && !session.pro) {
+        sendJson(res, 403, { error: 'This model is available on Nexis AI Pro.', code: 'PRO_REQUIRED' });
+        return;
+      }
+      if (session.usage >= session.limit) {
+        sendJson(res, 429, { error: `Daily limit reached. ${session.pro ? 'Your Pro limit resets tomorrow.' : 'Upgrade to Pro for more messages.'}`, code: 'LIMIT_REACHED' });
+        return;
+      }
+      const messages = validateMessages(body.messages);
+      const attachments = validateAttachments(body.attachments);
+      const ownershipReply = getOwnershipReply(messages);
+      const reply = ownershipReply || await callProvider(modelId, messages, attachments);
+      const usage = incrementUsage(getClientId(req));
+      sendJson(res, 200, { model: modelId, reply, usage, limit: session.pro ? PRO_DAILY_LIMIT : FREE_DAILY_LIMIT });
+    } catch (error) {
+      const statusCode = error.statusCode || 400;
+      if (statusCode >= 500) console.error(error);
+      sendJson(res, statusCode, { error: error.message || 'Something went wrong.' });
+    }
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/API.md') {
+    const filePath = path.join(ROOT, 'API.md');
+    if (!fs.existsSync(filePath)) {
+      sendJson(res, 404, { error: 'API documentation not found.' });
+      return;
+    }
+    const doc = fs.readFileSync(filePath);
+    res.writeHead(200, {
+      'Content-Type': 'text/markdown; charset=utf-8',
+      'Content-Length': doc.length,
+      'Cache-Control': 'no-cache',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    res.end(doc);
+    return;
+  }
+
+  if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
+    serveIndex(res);
+    return;
+  }
+
+  if (req.method === 'GET' && url.pathname === '/favicon.ico') {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
+  sendJson(res, 404, { error: 'Not found.' });
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`Nexis AI server running at http://${HOST}:${PORT}`);
+  console.log('Configured providers:', configuredProviders().filter(item => item.configured).map(item => item.label).join(', ') || 'none');
+});
